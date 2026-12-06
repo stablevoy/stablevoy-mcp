@@ -15,7 +15,7 @@ It works with Claude Desktop, Claude Code, Cursor and any client that speaks the
 
 ## What it can and cannot do
 
-The server holds store API keys only. With them it can create invoices to receive money, cancel unpaid ones, read your stores and invoices, sum up a period and list transfers that matched no invoice. It also searches the public Stablevoy documentation, which needs no key. It cannot move funds, change your payout address, your webhooks, your limits, your keys or your stores: those need your wallet signature in the Stablevoy dashboard. Stablevoy never holds your money, so there is nothing to withdraw.
+The server holds store API keys only. With them it can create invoices to receive money, cancel unpaid ones, read your stores, invoices and subscriptions, sum up a period and list transfers that matched no invoice. It also searches the public Stablevoy documentation, which needs no key. It cannot move funds, change your payout address, your webhooks, your limits, your keys or your stores: those need your wallet signature in the Stablevoy dashboard. Stablevoy never holds your money, so there is nothing to withdraw.
 
 So even an assistant tricked by a malicious web page or document can only create invoices that pay you, cancel an unpaid one (the buyer is told not to pay it and your shop gets the invoice.cancelled webhook), and read your invoices. Reading is the real exposure: invoice amounts and your references. Keep that in mind before you connect the server to an assistant that also reads untrusted content, or run it read-only (below).
 
@@ -83,12 +83,14 @@ Adding a store always goes through the browser, since it needs your wallet. The 
 | get_store | A store's settings: networks, payout addresses, the EVM payout status, invoice limits, fee, website, return and webhook URLs, and the state of the webhook endpoint (active, failing or paused). Read only. |
 | create_invoice | An invoice for an amount in dollars ("19.99"), or in one of 30 shop currencies (amount "49.99" with currency "EUR", turned into dollars once at creation), with an optional reference, return URL and payment window (expiresInMinutes, 15 to 10080; the store default when left out); returns the payment link, which you send to the buyer yourself. The same price and reference return the same invoice instead of a second one. |
 | cancel_invoice | Cancels an invoice no payment has been seen for, so the buyer is told not to pay it. Money that still arrives later marks it paid_late. |
-| get_invoice | An invoice by id, with the payments received. |
-| list_invoices | Invoices newest first, filtered by status, source, search and the days they were created. |
+| get_invoice | An invoice by id, with the payments received and where it came from (for a subscription period, the subscription and period). |
+| list_invoices | Invoices newest first, filtered by status, source (subscription for the invoices of billing periods), search and the days they were created. |
 | summarize_payments | Totals for a period (last_7_days, last_30_days, this_month, last_month, last_3_months, or your own days, at most 92 per call): invoices per status, the amount invoiced and the money received per network and token. With several stores, each store and the total. |
 | get_checkout_funnel | Where buyers stop on the payment page for a period (the same periods and days as summarize_payments): how many invoices were opened on the page or in the widget, had a wallet started or a transaction sent, saw a payment and were paid. Counts of invoices, nothing about the buyer. With several stores, each store and the total. |
 | get_checkout_trail | The payment page steps of one invoice, oldest first, from its creation to the outcome, each with the time it was first reached. |
 | list_unmatched_transfers | Payments to your Tron wallet that matched no invoice, usually an exchange that took its fee out of the amount. Read only: you attach them to invoices in the dashboard. |
+| list_subscriptions | Subscriptions newest first, filtered by status and reference. Read only: the shop creates and cancels them through the API or in the dashboard. |
+| get_subscription | A subscription by id with its last 24 billing periods, each with its status and invoices. Read only. |
 | search_docs | Up to five matching sections of the Stablevoy documentation. No key needed. |
 | get_doc | One whole documentation page as Markdown, or `openapi` (every API endpoint) or `errors` (every error code with what to do). Only Stablevoy pages are read. No key needed. |
 

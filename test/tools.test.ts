@@ -57,7 +57,7 @@ describe('the MCP server (spec SPEC-mcp-server 3.3)', () => {
     const { client } = await serverWith([{ routes: storeRoutes('Main', 's1') }]);
     const { tools } = await client.listTools();
     const writes = ['cancel_invoice', 'create_invoice'];
-    expect(tools.map((t) => t.name).sort()).toEqual(['cancel_invoice', 'create_invoice', 'get_checkout_funnel', 'get_checkout_trail', 'get_doc', 'get_invoice', 'get_store', 'list_invoices', 'list_stores', 'list_unmatched_transfers', 'search_docs', 'summarize_payments']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['cancel_invoice', 'create_invoice', 'get_checkout_funnel', 'get_checkout_trail', 'get_doc', 'get_invoice', 'get_store', 'get_subscription', 'list_invoices', 'list_stores', 'list_subscriptions', 'list_unmatched_transfers', 'search_docs', 'summarize_payments']);
     expect(tools.find((t) => t.name === 'create_invoice')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools.find((t) => t.name === 'cancel_invoice')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
     expect(tools.filter((t) => !writes.includes(t.name)).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
@@ -81,6 +81,8 @@ describe('the MCP server (spec SPEC-mcp-server 3.3)', () => {
       get_checkout_funnel: 'get_checkout_trail',
       get_checkout_trail: 'get_checkout_funnel',
       list_unmatched_transfers: 'get_invoice',
+      list_subscriptions: 'get_subscription',
+      get_subscription: 'list_subscriptions',
       search_docs: 'get_doc',
       get_doc: 'search_docs',
     };
@@ -470,5 +472,78 @@ describe('with a store key', () => {
     expect(textOf(await call('get_doc', { path: '/mcp.md' })).endsWith('/mcp/\n')).toBe(true);
     expect(textOf(await call('summarize_payments', { period: 'last_month' }))).toMatch(/^1 invoice from /);
     expect(textOf(await call('list_unmatched_transfers'))).toMatch(/^1 unmatched transfer;/);
+  });
+});
+
+describe('subscriptions (spec SPEC-sdk-mcp-subscriptions 3.2)', () => {
+  const SUBSCRIPTION = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+
+  it('finds a subscription in whichever store has it, with its periods in dollars, and says when none has', async () => {
+    const detail = example('GET', '/v1/subscriptions/{subscriptionId}', 200);
+    const missing = { [`GET /v1/subscriptions/${SUBSCRIPTION}`]: () => ({ status: 404, body: problem(404, 'not_found', 'Subscription not found') }) };
+    const { call } = await serverWith([
+      { routes: storeRoutes('Main', 's1', missing), known: { id: 's1', name: 'Main' } },
+      { routes: storeRoutes('Second', 's2', { [`GET /v1/subscriptions/${SUBSCRIPTION}`]: () => ({ status: 200, body: { ...detail, id: SUBSCRIPTION } }) }), known: { id: 's2', name: 'Second' } },
+    ]);
+    const found = await call('get_subscription', { subscriptionId: SUBSCRIPTION });
+    const period = (detail['periods'] as Record<string, unknown>[])[0] ?? {};
+    const first = (period['invoices'] as Record<string, unknown>[])[0] ?? {};
+    expect(found.structuredContent).toMatchObject({ store: 'Second', id: SUBSCRIPTION, status: detail['status'], startsAt: detail['startsAt'] });
+    expect((found.structuredContent as { periods: Record<string, unknown>[] }).periods[0]).toMatchObject({ index: period['index'], status: period['status'], invoices: [{ id: first['id'], amountUsd: (Number(first['amountUsdCents']) / 100).toFixed(2) }] });
+    expect(textOf(found)).toMatch(/^Subscription .* of store "Second" is /);
+    expect(textOf(await call('get_subscription', { subscriptionId: SUBSCRIPTION, store: 'Main' }))).toBe(`not_found: no connected store has subscription ${SUBSCRIPTION}.`);
+    const broken = await serverWith([{ routes: { [`GET /v1/subscriptions/${SUBSCRIPTION}`]: () => new TypeError('fetch failed') } }]);
+    expect(textOf(await broken.call('get_subscription', { subscriptionId: SUBSCRIPTION }))).toContain('TransportError');
+  });
+
+  it('shows the price as a decimal in its currency, and an ended subscription without a next period', async () => {
+    const detail = example('GET', '/v1/subscriptions/{subscriptionId}', 200);
+    const ended = { ...detail, status: 'ended', price: { currency: 'EUR', amount: 1850, exponent: 2 }, nextPeriodAt: null, endedAt: '2027-01-01T00:00:00.000Z' };
+    const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/subscriptions/${SUBSCRIPTION}`]: () => ({ status: 200, body: ended }) }) }]);
+    expect((await call('get_subscription', { subscriptionId: SUBSCRIPTION })).structuredContent).toMatchObject({ status: 'ended', price: { currency: 'EUR', amount: '18.50' }, nextPeriodAt: null, endedAt: '2027-01-01T00:00:00.000Z' });
+  });
+
+  it('lists one page per store, filters passed through, and a cursor only with its store', async () => {
+    const page = example('GET', '/v1/subscriptions', 200);
+    const { call, fakes } = await serverWith([
+      { routes: storeRoutes('Main', 's1', { 'GET /v1/subscriptions': () => ({ status: 200, body: { ...page, nextCursor: SUBSCRIPTION } }) }), known: { id: 's1', name: 'Main' } },
+      { routes: storeRoutes('Second', 's2', { 'GET /v1/subscriptions': () => ({ status: 200, body: { items: [], nextCursor: null } }) }), known: { id: 's2', name: 'Second' } },
+    ]);
+    const both = await call('list_subscriptions', { status: 'past_due', externalReference: 'customer-77' });
+    expect((both.structuredContent as { pages: { store: string; nextCursor: string | null }[] }).pages.map((p) => [p.store, p.nextCursor])).toEqual([['Main', SUBSCRIPTION], ['Second', null]]);
+    expect(textOf(both)).toMatch(/^1 subscription, more on the next page\./);
+    const query = fakes[0]?.sent.at(-1)?.url.searchParams;
+    expect([query?.get('status'), query?.get('externalReference'), query?.get('limit')]).toEqual(['past_due', 'customer-77', '20']);
+    expect(textOf(await call('list_subscriptions', { cursor: SUBSCRIPTION }))).toBe('cursor needs the store it came from: pass store too.');
+    await call('list_subscriptions', { cursor: SUBSCRIPTION, store: 'Main', limit: 5 });
+    expect(fakes[0]?.sent.at(-1)?.url.searchParams.get('cursor')).toBe(SUBSCRIPTION);
+    const none = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/subscriptions': () => ({ status: 200, body: { items: [], nextCursor: null } }) }) }]);
+    expect(textOf(await none.call('list_subscriptions'))).toMatch(/^0 subscriptions\./);
+    const failing = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/subscriptions': () => ({ status: 429, body: problem(429, 'rate_limited', 'Too many requests') }) }) }]);
+    expect((await failing.call('list_subscriptions')).isError).toBe(true);
+  });
+
+  it('offers both in read-only mode', async () => {
+    const readOnly = await serverWith([{ routes: storeRoutes('Main', 's1') }], true);
+    const offered = (await readOnly.client.listTools()).tools.map((t) => t.name);
+    expect(offered).toEqual(expect.arrayContaining(['list_subscriptions', 'get_subscription']));
+  });
+
+  it('shows where an invoice came from, with the subscription period of a period invoice', async () => {
+    const invoice = example('GET', '/v1/invoices/{invoiceId}', 200);
+    const sources = [
+      [{ kind: 'subscription', subscriptionId: SUBSCRIPTION, periodIndex: 3, periodAttempt: 2 }, { kind: 'subscription', subscriptionId: SUBSCRIPTION, periodIndex: 3, periodAttempt: 2 }],
+      [{ kind: 'plugin', platform: 'woocommerce', apiKeyId: 'k1' }, { kind: 'plugin', platform: 'woocommerce' }],
+      [{ kind: 'payment_link' }, { kind: 'payment_link' }],
+      [null, { kind: 'not_recorded' }],
+    ] as const;
+    for (const [sent, shown] of sources) {
+      const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/invoices/${INVOICE}`]: () => ({ status: 200, body: { ...invoice, id: INVOICE, source: sent } }) }) }]);
+      expect((await call('get_invoice', { invoiceId: INVOICE })).structuredContent).toMatchObject({ source: shown });
+    }
+    const older: Record<string, unknown> = { ...invoice, id: INVOICE };
+    delete older['source'];
+    const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/invoices/${INVOICE}`]: () => ({ status: 200, body: older }) }) }]);
+    expect((await call('get_invoice', { invoiceId: INVOICE })).structuredContent).toMatchObject({ source: null });
   });
 });

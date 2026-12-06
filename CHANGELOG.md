@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- list_subscriptions and get_subscription: read the subscriptions of a store (billed by invoice each period) and the billing periods of one, with their invoices. Read only, so they are also offered in read-only mode; subscriptions are created and cancelled by the shop through the API or in the dashboard.
+- get_invoice and list_invoices: each invoice shows its `source`; a period invoice of a subscription names the subscriptionId, periodIndex and periodAttempt. list_invoices accepts source `subscription`.
+- Needs the stablevoy SDK 1.15.0.
+
 ## 0.9.2
 
 - create_invoice: the description says returnUrl must be a page of the store's own website (the domain set on the store), and names the errors return_url_off_site and return_url_without_website, which the API now returns for any other return address.

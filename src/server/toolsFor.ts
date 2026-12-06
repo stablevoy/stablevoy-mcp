@@ -9,8 +9,10 @@ import { GetCheckoutTrailTool } from '../tools/GetCheckoutTrailTool.js';
 import { GetDocTool } from '../tools/GetDocTool.js';
 import { GetInvoiceTool } from '../tools/GetInvoiceTool.js';
 import { GetStoreTool } from '../tools/GetStoreTool.js';
+import { GetSubscriptionTool } from '../tools/GetSubscriptionTool.js';
 import { ListInvoicesTool } from '../tools/ListInvoicesTool.js';
 import { ListStoresTool } from '../tools/ListStoresTool.js';
+import { ListSubscriptionsTool } from '../tools/ListSubscriptionsTool.js';
 import { ListUnmatchedTransfersTool } from '../tools/ListUnmatchedTransfersTool.js';
 import { SearchDocsTool } from '../tools/SearchDocsTool.js';
 import { SummarizePaymentsTool } from '../tools/SummarizePaymentsTool.js';
@@ -35,6 +37,8 @@ export function toolsFor(stores: StoreClients | null, readOnly: boolean, docs: D
     new GetCheckoutFunnelTool(directory),
     new GetCheckoutTrailTool(directory),
     new ListUnmatchedTransfersTool(directory),
+    new ListSubscriptionsTool(directory),
+    new GetSubscriptionTool(directory),
   ];
   const storeTools = readOnly ? reads : [...reads, new CreateInvoiceTool(directory), new CancelInvoiceTool(directory)];
   const footer = stores === null ? NOT_SIGNED_IN : null;
