@@ -1,6 +1,6 @@
 import { Stablevoy } from 'stablevoy';
 
-export type Reply = { readonly status: number; readonly body?: unknown } | Error;
+export type Reply = { readonly status: number; readonly body?: unknown } | { readonly status: number; readonly text: string; readonly contentType: string } | Error;
 export type Routes = Record<string, (request: { body: unknown; url: URL }) => Reply>;
 
 /** A Stablevoy SDK client whose fetch answers from `routes`, keyed "METHOD /path". Records what was sent. */
@@ -14,6 +14,7 @@ export function fakeStablevoy(routes: Routes, apiKey = 'sk_live_test'): { api: S
     const route = routes[key];
     const reply: Reply = route === undefined ? { status: 404, body: problem(404, 'not_found', `no route ${key}`) } : route({ body, url });
     if (reply instanceof Error) return Promise.reject(reply);
+    if ('text' in reply) return Promise.resolve(new Response(reply.text, { status: reply.status, headers: { 'content-type': reply.contentType } }));
     return Promise.resolve(new Response(reply.body === undefined ? null : JSON.stringify(reply.body), { status: reply.status, headers: { 'content-type': 'application/json' } }));
   }) as typeof fetch;
   return { api: Stablevoy.create({ apiKey, fetch: fetchFn, sleep: () => Promise.resolve() }), sent };

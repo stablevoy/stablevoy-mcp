@@ -15,9 +15,9 @@ It works with Claude Desktop, Claude Code, Cursor and any client that speaks the
 
 ## What it can and cannot do
 
-The server holds store API keys only. With them it can create invoices to receive money, cancel unpaid ones, read your stores, invoices and subscriptions, sum up a period and list transfers that matched no invoice. It also searches the public Stablevoy documentation, which needs no key. It cannot move funds, change your payout address, your webhooks, your limits, your keys or your stores: those need your wallet signature in the Stablevoy dashboard. Stablevoy never holds your money, so there is nothing to withdraw.
+The server holds store API keys only. With them it can create invoices to receive money, cancel unpaid ones, start and cancel refunds, read your stores, invoices, refunds and subscriptions, export transactions and invoices as CSV, sum up a period and list transfers that matched no invoice. It also searches the public Stablevoy documentation, which needs no key. It cannot move funds, change your payout address, your webhooks, your limits, your keys or your stores: those need your wallet signature in the Stablevoy dashboard. Stablevoy never holds your money, so there is nothing to withdraw.
 
-So even an assistant tricked by a malicious web page or document can only create invoices that pay you, cancel an unpaid one (the buyer is told not to pay it and your shop gets the invoice.cancelled webhook), and read your invoices. Reading is the real exposure: invoice amounts and your references. Keep that in mind before you connect the server to an assistant that also reads untrusted content, or run it read-only (below).
+So even an assistant tricked by a malicious web page or document can only create invoices that pay you, cancel an unpaid one (the buyer is told not to pay it and your shop gets the invoice.cancelled webhook), start or cancel a refund, and read your invoices. A refund it starts moves nothing: the money leaves only when you send it from your payout wallet in the dashboard, so check the order and the buyer address of every refund before you send it. Reading is the real exposure: invoice amounts and your references. Keep that in mind before you connect the server to an assistant that also reads untrusted content, or run it read-only (below).
 
 ## Connect
 
@@ -65,7 +65,7 @@ With no login and no `STABLEVOY_API_KEY` the server still starts and lists every
 
 ### Read-only
 
-Add `"STABLEVOY_MCP_READ_ONLY": "true"` to `env`: create_invoice and cancel_invoice are then not offered at all.
+Add `"STABLEVOY_MCP_READ_ONLY": "true"` to `env`: create_invoice, cancel_invoice, create_refund, new_refund_link and cancel_refund are then not offered at all.
 
 ## Change the stores
 
@@ -91,6 +91,13 @@ Adding a store always goes through the browser, since it needs your wallet. The 
 | list_unmatched_transfers | Payments to your Tron wallet that matched no invoice, usually an exchange that took its fee out of the amount. Read only: you attach them to invoices in the dashboard. |
 | list_subscriptions | Subscriptions newest first, filtered by status and reference. Read only: the shop creates and cancels them through the API or in the dashboard. |
 | get_subscription | A subscription by id with its last 24 billing periods, each with its status and invoices. Read only. |
+| list_refunds | The refunds of an invoice and what is left to refund on each network and token. |
+| get_refund | A refund by id: status, amount in the token, buyer address, the payout wallets it must come from and the transfer once seen. |
+| create_refund | Starts a full or partial refund (an amount in USD or in the invoice currency, with an optional reason and reference) and returns the link where the buyer gives the wallet. You send the money yourself from your payout wallet in the dashboard. A store connected to the WooCommerce or Easy Digital Downloads plugin refunds from the order screen of the shop instead. |
+| new_refund_link | A new buyer link for a refund still waiting for the address; the old one stops working. |
+| cancel_refund | Cancels a refund whose transfer was not seen yet, so the amount can be refunded again. |
+| export_transactions | The payments and refunds of a period as CSV, with fees and transaction hashes, at most 366 days per call. |
+| export_invoices | The invoices created in a period as CSV, filtered by status and source, at most 366 days per call. |
 | search_docs | Up to five matching sections of the Stablevoy documentation. No key needed. |
 | get_doc | One whole documentation page as Markdown, or `openapi` (every API endpoint) or `errors` (every error code with what to do). Only Stablevoy pages are read. No key needed. |
 
@@ -120,7 +127,7 @@ The public Stablevoy documentation as read-only resources, no key needed: every 
 | --- | --- |
 | STABLEVOY_API_KEY | One store key; when set, the login keys are not used. |
 | STABLEVOY_MCP_PROFILE | Which login profile to use, `default` by default. |
-| STABLEVOY_MCP_READ_ONLY | `true` leaves create_invoice and cancel_invoice out. |
+| STABLEVOY_MCP_READ_ONLY | `true` leaves create_invoice, cancel_invoice, create_refund, new_refund_link and cancel_refund out. |
 | STABLEVOY_API_URL | The API, `https://api.stablevoy.com` by default. |
 | STABLEVOY_SITE_URL | The site the documentation tools read, `https://stablevoy.com` by default. |
 

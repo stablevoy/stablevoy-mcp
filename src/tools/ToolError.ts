@@ -20,6 +20,16 @@ const HINTS: Readonly<Record<string, string>> = {
   currency_not_supported: 'Use one of the currencies named in the message, or give the price as amountUsd.',
   invalid_price: 'Give amountUsd, or amount with currency, not both.',
   exchange_rate_unavailable: 'There is no fresh exchange rate for that currency right now. Try again later, give the price as amountUsd, or ask the merchant to set the store rate in the Stablevoy dashboard.',
+  refunds_unavailable_with_plugin: 'The store is connected to a shop plugin. A WooCommerce or Easy Digital Downloads store refunds from the order screen of the shop, a WHMCS store by hand from the payout wallet. Do not retry.',
+  invoice_not_refundable: 'Nothing confirmed can be refunded on this invoice, or it is on hold after screening; call get_invoice. Do not retry.',
+  refund_amount_exceeds_paid: 'Call list_refunds for the amount left, then ask for at most that, or cancel an open refund with cancel_refund first.',
+  refund_currency_invalid: 'Give the amount in USD or in the currency the invoice was priced in, or leave out amount and currency to refund everything left.',
+  refund_network_required: 'The invoice was paid on more than one network, which this tool cannot choose between. Refund it in the Stablevoy dashboard.',
+  refund_token_required: 'The invoice was paid in more than one token on that network, which this tool cannot choose between. Refund it in the Stablevoy dashboard.',
+  refund_not_cancellable: 'Only a refund awaiting the address or the transfer can be cancelled; call get_refund for its status. Do not retry.',
+  refund_address_already_set: 'The buyer already gave the address, so the refund has no link to replace; call get_refund. Do not retry.',
+  invalid_export_period: 'Give createdFrom and createdTo as YYYY-MM-DD, at most 366 days apart.',
+  export_too_large: 'The period has more than 100,000 rows. Export it in shorter parts.',
   conflict: 'The same price and reference were used before with other parameters, or the invoice changed at the same moment; call get_invoice or list_invoices to see it, or use another reference.',
 };
 

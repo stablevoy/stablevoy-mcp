@@ -41,9 +41,24 @@ describe('keyless server (spec SPEC-mcp-prompts-resources 2)', () => {
   it('lists every tool, and each store tool answers not_signed_in without calling the API', async () => {
     const { client, call } = await keyless();
     const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).toHaveLength(14);
-    for (const name of ['list_stores', 'get_store', 'get_invoice', 'list_invoices', 'summarize_payments', 'get_checkout_funnel', 'get_checkout_trail', 'list_unmatched_transfers', 'list_subscriptions', 'get_subscription', 'create_invoice', 'cancel_invoice']) {
-      const result = await call(name, name === 'get_invoice' || name === 'cancel_invoice' || name === 'get_checkout_trail' ? { invoiceId: '00000000-0000-4000-8000-000000000000' } : name === 'get_subscription' ? { subscriptionId: '00000000-0000-4000-8000-000000000000' } : name === 'create_invoice' ? { amountUsd: '10' } : {});
+    expect(names).toHaveLength(21);
+    const ID = '00000000-0000-4000-8000-000000000000';
+    const argsOf: Record<string, Record<string, unknown>> = {
+      get_invoice: { invoiceId: ID },
+      cancel_invoice: { invoiceId: ID },
+      get_checkout_trail: { invoiceId: ID },
+      get_subscription: { subscriptionId: ID },
+      create_invoice: { amountUsd: '10' },
+      list_refunds: { invoiceId: ID },
+      create_refund: { invoiceId: ID },
+      get_refund: { refundId: ID },
+      new_refund_link: { refundId: ID },
+      cancel_refund: { refundId: ID },
+      export_transactions: { createdFrom: '2026-11-01', createdTo: '2026-11-30' },
+      export_invoices: { createdFrom: '2026-11-01', createdTo: '2026-11-30' },
+    };
+    for (const name of names.filter((n) => n !== 'search_docs' && n !== 'get_doc')) {
+      const result = await call(name, argsOf[name] ?? {});
       expect(result.isError, name).toBe(true);
       expect(textOf(result), name).toBe(NOT_SIGNED_IN_ERROR);
     }
@@ -52,9 +67,8 @@ describe('keyless server (spec SPEC-mcp-prompts-resources 2)', () => {
   it('keeps the write tools out in read-only mode, with or without a key', async () => {
     for (const { client } of [await keyless(true), await keyed(true)]) {
       const names = (await client.listTools()).tools.map((t) => t.name);
-      expect(names).not.toContain('create_invoice');
-      expect(names).not.toContain('cancel_invoice');
-      expect(names).toHaveLength(12);
+      for (const write of ['create_invoice', 'cancel_invoice', 'create_refund', 'new_refund_link', 'cancel_refund']) expect(names).not.toContain(write);
+      expect(names).toHaveLength(16);
     }
   });
 

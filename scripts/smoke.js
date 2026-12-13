@@ -43,7 +43,8 @@ async function toolsOf(env) {
 }
 
 const withKey = await toolsOf({ STABLEVOY_API_KEY: 'sk_live_smoke', STABLEVOY_MCP_PROFILE: '' });
-const all = 'cancel_invoice,create_invoice,get_checkout_funnel,get_checkout_trail,get_doc,get_invoice,get_store,get_subscription,list_invoices,list_stores,list_subscriptions,list_unmatched_transfers,search_docs,summarize_payments';
+const all = 'cancel_invoice,cancel_refund,create_invoice,create_refund,export_invoices,export_transactions,get_checkout_funnel,get_checkout_trail,get_doc,get_invoice,get_refund,get_store,get_subscription,list_invoices,list_refunds,list_stores,list_subscriptions,list_unmatched_transfers,new_refund_link,search_docs,summarize_payments';
+const writes = ['cancel_invoice', 'cancel_refund', 'create_invoice', 'create_refund', 'new_refund_link'];
 const prompts = 'client_payments,getting_started,payments_summary,review_unmatched_transfers,unpaid_invoices';
 const templates = 'stablevoy://docs/{+page}';
 const check = (run, label) => {
@@ -54,6 +55,10 @@ const check = (run, label) => {
 check(withKey, 'with a key');
 if (withKey.instructions.includes('Not signed in')) throw new Error('smoke: a server with a key says it is not signed in');
 
+const readOnly = await toolsOf({ STABLEVOY_API_KEY: 'sk_live_smoke', STABLEVOY_MCP_PROFILE: '', STABLEVOY_MCP_READ_ONLY: 'true' });
+const reads = all.split(',').filter((name) => !writes.includes(name)).join(',');
+if (readOnly.names !== reads) throw new Error(`smoke: unexpected tools in read-only mode ${readOnly.names}`);
+
 const emptyConfig = mkdtempSync(path.join(tmpdir(), 'svmcp-smoke-'));
 try {
   const withoutKey = await toolsOf({ STABLEVOY_API_KEY: '', STABLEVOY_MCP_PROFILE: '', XDG_CONFIG_HOME: emptyConfig, APPDATA: emptyConfig, HOME: emptyConfig });
@@ -62,4 +67,4 @@ try {
 } finally {
   rmSync(emptyConfig, { recursive: true, force: true });
 }
-console.log(`smoke ok ${pkg.version}: tools ${all}; prompts ${prompts}; resources ${templates}, openapi, errors; the same without a key`);
+console.log(`smoke ok ${pkg.version}: tools ${all}; prompts ${prompts}; resources ${templates}, openapi, errors; the same without a key; read-only without ${writes.join(',')}`);

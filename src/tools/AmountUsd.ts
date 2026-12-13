@@ -29,3 +29,12 @@ export function usdOfMicros(micros: string | bigint): string {
 export function usdOf(cents: number): string {
   return decimalOf(cents, 2);
 }
+
+/** Token base units ("19990000") with the token's decimals (6) to a decimal ("19.99"), exactly: trailing zeros of the fraction dropped. */
+export function tokenAmountOf(units: string, decimals: number): string {
+  const value = BigInt(units);
+  if (decimals === 0) return value.toString();
+  const scale = 10n ** BigInt(decimals);
+  const fraction = (value % scale).toString().padStart(decimals, '0').replace(/0+$/, '');
+  return fraction === '' ? (value / scale).toString() : `${value / scale}.${fraction}`;
+}

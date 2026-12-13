@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0
+
+- Refunds: list_refunds (the refunds of an invoice and what is left to refund), get_refund, create_refund (full or partial, in USD or the invoice currency, with a reason and a reference that makes a repeated call return the same refund; returns the buyer link), new_refund_link and cancel_refund. No tool moves money: the merchant sends each refund from the payout wallet in the dashboard. A store connected to the WooCommerce or Easy Digital Downloads plugin refunds from the order screen of the shop and gets refunds_unavailable_with_plugin here.
+- CSV exports: export_transactions (payments and refunds with fees and transaction hashes) and export_invoices (filtered by status and source), at most 366 days per call, returned as text.
+- Read-only mode also leaves out create_refund, new_refund_link and cancel_refund; list_refunds, get_refund and both exports stay.
+- Errors of refunds and exports come with what to do (refund_amount_exceeds_paid, refund_not_cancellable, invalid_export_period, export_too_large and others).
+- Needs the stablevoy SDK 1.16.0. The bundled OpenAPI snapshot is refreshed.
+- Dev dependency updated: typescript-eslint 8.75.0. Not taken: @types/node 26.6.12 and eslint 10.17.0 (released less than 3 days ago), typescript 7 (major).
+
 ## 0.10.0
 
 - list_subscriptions and get_subscription: read the subscriptions of a store (billed by invoice each period) and the billing periods of one, with their invoices. Read only, so they are also offered in read-only mode; subscriptions are created and cancelled by the shop through the API or in the dashboard.

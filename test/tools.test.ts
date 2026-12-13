@@ -4,7 +4,7 @@ import { createServer, SERVER_INSTRUCTIONS } from '../src/server/ServerFactory.j
 import { toolsFor } from '../src/server/toolsFor.js';
 import { StoreClient } from '../src/stores/StoreClient.js';
 import { StoreClients } from '../src/stores/StoreClients.js';
-import { centsOf, decimalOf, minorUnitsOf, usdOf, usdOfMicros } from '../src/tools/AmountUsd.js';
+import { centsOf, decimalOf, minorUnitsOf, tokenAmountOf, usdOf, usdOfMicros } from '../src/tools/AmountUsd.js';
 import { idempotencyKeyOf } from '../src/tools/IdempotencyKey.js';
 import { errorText } from '../src/tools/ToolError.js';
 import { fakeStablevoy, problem, type Routes } from './support/FakeApi.js';
@@ -56,8 +56,8 @@ describe('the MCP server (spec SPEC-mcp-server 3.3)', () => {
   it('lists every tool with annotations, and none that writes in read-only mode', async () => {
     const { client } = await serverWith([{ routes: storeRoutes('Main', 's1') }]);
     const { tools } = await client.listTools();
-    const writes = ['cancel_invoice', 'create_invoice'];
-    expect(tools.map((t) => t.name).sort()).toEqual(['cancel_invoice', 'create_invoice', 'get_checkout_funnel', 'get_checkout_trail', 'get_doc', 'get_invoice', 'get_store', 'get_subscription', 'list_invoices', 'list_stores', 'list_subscriptions', 'list_unmatched_transfers', 'search_docs', 'summarize_payments']);
+    const writes = ['cancel_invoice', 'create_invoice', 'create_refund', 'new_refund_link', 'cancel_refund'];
+    expect(tools.map((t) => t.name).sort()).toEqual(['cancel_invoice', 'cancel_refund', 'create_invoice', 'create_refund', 'export_invoices', 'export_transactions', 'get_checkout_funnel', 'get_checkout_trail', 'get_doc', 'get_invoice', 'get_refund', 'get_store', 'get_subscription', 'list_invoices', 'list_refunds', 'list_stores', 'list_subscriptions', 'list_unmatched_transfers', 'new_refund_link', 'search_docs', 'summarize_payments']);
     expect(tools.find((t) => t.name === 'create_invoice')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools.find((t) => t.name === 'cancel_invoice')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
     expect(tools.filter((t) => !writes.includes(t.name)).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
@@ -83,11 +83,18 @@ describe('the MCP server (spec SPEC-mcp-server 3.3)', () => {
       list_unmatched_transfers: 'get_invoice',
       list_subscriptions: 'get_subscription',
       get_subscription: 'list_subscriptions',
+      list_refunds: 'get_refund',
+      get_refund: 'list_refunds',
+      create_refund: 'new_refund_link',
+      new_refund_link: 'get_refund',
+      cancel_refund: 'get_refund',
+      export_transactions: 'export_invoices',
+      export_invoices: 'export_transactions',
       search_docs: 'get_doc',
       get_doc: 'search_docs',
     };
     for (const [name, other] of Object.entries(sibling)) {
-      expect(described[name], name).toMatch(/^(Lists|Gets|Creates|Cancels|Sums|Searches) /);
+      expect(described[name], name).toMatch(/^(Lists|Gets|Creates|Cancels|Sums|Searches|Makes|Exports) /);
       expect(described[name], name).toContain(other);
     }
   });
@@ -112,7 +119,7 @@ describe('the MCP server (spec SPEC-mcp-server 3.3)', () => {
   it('shows the invoice range the API gives for the store, also above the platform cap for a raised account', async () => {
     const raised = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/store': () => ({ status: 200, body: { ...example('GET', '/v1/store', 200), id: 's1', name: 'Main', invoiceRange: { minUsdCents: 500, maxUsdCents: 20_000_000 } } }) }) }]);
     const result = await raised.call('get_store');
-    expect(result.structuredContent).toMatchObject({ invoiceRangeUsd: { min: '5.00', max: '200000.00' }, platformLimitsUsd: { max: '1000.00' } });
+    expect(result.structuredContent).toMatchObject({ invoiceRangeUsd: { min: '5.00', max: '200000.00' }, platformLimitsUsd: { max: '10000.00' } });
     expect(textOf(result)).toContain('invoices from 5.00 to 200000.00 USD');
   });
 
@@ -545,5 +552,155 @@ describe('subscriptions (spec SPEC-sdk-mcp-subscriptions 3.2)', () => {
     delete older['source'];
     const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/invoices/${INVOICE}`]: () => ({ status: 200, body: older }) }) }]);
     expect((await call('get_invoice', { invoiceId: INVOICE })).structuredContent).toMatchObject({ source: null });
+  });
+});
+
+describe('refunds (spec SPEC-release-refunds-csv-integrations 3.4)', () => {
+  const PAID = '0b7e2f4c-8d1a-4c3b-9e5f-1a2b3c4d5e6f';
+  const REFUND = '2c4e6a8b-1d3f-4a5b-9c7d-0e2f4a6b8c1d';
+  const missing = (key: string) => ({ [key]: () => ({ status: 404, body: problem(404, 'not_found', 'Not found') }) });
+
+  it('turns token units into a decimal of the token, exactly', () => {
+    expect([tokenAmountOf('19990000', 6), tokenAmountOf('5000000', 6), tokenAmountOf('1', 18), tokenAmountOf('120', 0), tokenAmountOf('0', 6)]).toEqual(['19.99', '5', '0.000000000000000001', '120', '0']);
+  });
+
+  it('lists the refunds of an invoice in whichever store has it, with what is left, and says when none has', async () => {
+    const list = example('GET', '/v1/invoices/{invoiceId}/refunds', 200);
+    const { call } = await serverWith([
+      { routes: storeRoutes('Main', 's1', missing(`GET /v1/invoices/${PAID}/refunds`)), known: { id: 's1', name: 'Main' } },
+      { routes: storeRoutes('Second', 's2', { [`GET /v1/invoices/${PAID}/refunds`]: () => ({ status: 200, body: list }) }), known: { id: 's2', name: 'Second' } },
+    ]);
+    const found = await call('list_refunds', { invoiceId: PAID });
+    expect(textOf(found)).toBe(`Invoice ${PAID} of store "Second" has 1 refund.\n${JSON.stringify(found.structuredContent, null, 2)}`);
+    expect(found.structuredContent).toMatchObject({ store: 'Second', invoiceId: PAID, refunds: [{ id: REFUND, amount: '19.99', token: 'USDC', status: 'awaiting_address' }], refundable: [{ network: 'base', confirmed: '19.99', remaining: '0' }] });
+    expect(textOf(await call('list_refunds', { invoiceId: PAID, store: 'Main' }))).toBe(`not_found: no connected store has invoice ${PAID}.`);
+    const none = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/invoices/${PAID}/refunds`]: () => ({ status: 200, body: { refunds: [], refundable: [] } }) }) }]);
+    expect(textOf(await none.call('list_refunds', { invoiceId: PAID }))).toMatch(/has 0 refunds\./);
+    const failing = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/invoices/${PAID}/refunds`]: () => ({ status: 429, body: problem(429, 'rate_limited', 'Too many requests') }) }) }]);
+    expect((await failing.call('list_refunds', { invoiceId: PAID })).isError).toBe(true);
+  });
+
+  it('gets a refund with its transfer, a screened address and ISO dates', async () => {
+    const refund = example('GET', '/v1/refunds/{refundId}', 200);
+    const refused = { ...refund, status: 'awaiting_address', transfer: null, completedAt: null, addressRefusal: { code: 'sanctioned_address', at: '2026-12-12T10:10:00.000Z' } };
+    const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/refunds/${REFUND}`]: () => ({ status: 200, body: refund }) }) }]);
+    const read = await call('get_refund', { refundId: REFUND });
+    expect(textOf(read)).toMatch(/^Refund 2c4e6a8b-.* of store "Main" is completed\./);
+    expect(read.structuredContent).toMatchObject({ store: 'Main', invoiceId: PAID, network: 'base', amount: '19.99', transfer: refund['transfer'], completedAt: '2026-12-12T11:03:00.000Z', addressRefusal: null, cancelledAt: null });
+    const screened = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/refunds/${REFUND}`]: () => ({ status: 200, body: refused }) }) }]);
+    expect((await screened.call('get_refund', { refundId: REFUND })).structuredContent).toMatchObject({ addressRefusal: { code: 'sanctioned_address', at: '2026-12-12T10:10:00.000Z' }, transfer: null, completedAt: null });
+    const gone = await serverWith([{ routes: storeRoutes('Main', 's1', missing(`GET /v1/refunds/${REFUND}`)) }]);
+    expect(textOf(await gone.call('get_refund', { refundId: REFUND }))).toBe(`not_found: no connected store has refund ${REFUND}.`);
+    const broken = await serverWith([{ routes: { [`GET /v1/refunds/${REFUND}`]: () => new TypeError('fetch failed') } }]);
+    expect(textOf(await broken.call('get_refund', { refundId: REFUND }))).toContain('TransportError');
+  });
+
+  it('creates a partial refund in the shop currency, keyed by reference, and returns the buyer link', async () => {
+    const created = example('POST', '/v1/invoices/{invoiceId}/refunds', 201);
+    const { call, fakes } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`POST /v1/invoices/${PAID}/refunds`]: () => ({ status: 201, body: created }) }), known: { id: 's1', name: 'Main' } }]);
+    const result = await call('create_refund', { invoiceId: PAID, amount: '12.50', currency: 'eur', reason: 'Out of stock', reference: 'order-1001-refund-1' });
+    const sent = fakes[0]?.sent.at(-1);
+    expect(sent?.body).toEqual({ amount: '12.50', currency: 'EUR', reason: 'Out of stock' });
+    expect(sent?.headers['idempotency-key']).toBe(idempotencyKeyOf('s1', `refund ${PAID} 12.50 EUR`, 'order-1001-refund-1'));
+    expect(textOf(result)).toContain(`Send the buyer this link to give the wallet: ${String(created['refundUrl'])}`);
+    expect(result.structuredContent).toMatchObject({ store: 'Main', id: REFUND, status: 'awaiting_address', refundUrl: created['refundUrl'] });
+    await call('create_refund', { invoiceId: PAID });
+    expect(fakes[0]?.sent.at(-1)?.body).toEqual({});
+    expect(fakes[0]?.sent.at(-1)?.headers['idempotency-key']).toBeUndefined();
+    await call('create_refund', { invoiceId: PAID, reference: 'order-1001-refund-1' });
+    expect(fakes[0]?.sent.at(-1)?.headers['idempotency-key']).toBe(idempotencyKeyOf('s1', `refund ${PAID} full`, 'order-1001-refund-1'));
+  });
+
+  it('says a repeated refund has no link, refuses half an amount, and tries every store for the invoice', async () => {
+    const created = example('POST', '/v1/invoices/{invoiceId}/refunds', 201);
+    const { call, fakes } = await serverWith([
+      { routes: storeRoutes('Main', 's1', missing(`POST /v1/invoices/${PAID}/refunds`)), known: { id: 's1', name: 'Main' } },
+      { routes: storeRoutes('Second', 's2', { [`POST /v1/invoices/${PAID}/refunds`]: () => ({ status: 201, body: { ...created, refundUrl: null } }) }), known: { id: 's2', name: 'Second' } },
+    ]);
+    const replay = await call('create_refund', { invoiceId: PAID, reference: 'r1' });
+    expect(textOf(replay)).toMatch(/^This refund already existed .* make a new one with new_refund_link\./);
+    expect(replay.structuredContent).toMatchObject({ store: 'Second', refundUrl: null });
+    expect(textOf(await call('create_refund', { invoiceId: PAID, amount: '5' }))).toBe('invalid_amount: give amount with currency, or neither to refund everything left.');
+    expect(textOf(await call('create_refund', { invoiceId: PAID, currency: 'USD' }))).toBe('invalid_amount: give amount with currency, or neither to refund everything left.');
+    expect(fakes.map((f) => f.sent.filter((s) => s.key.startsWith('POST')).length)).toEqual([1, 1]);
+    expect(textOf(await call('create_refund', { invoiceId: PAID, store: 'Main' }))).toBe(`not_found: no connected store has invoice ${PAID}.`);
+  });
+
+  it('explains a plugin store and an amount above what is left', async () => {
+    const answers = [
+      problem(409, 'refunds_unavailable_with_plugin', 'Refund this order from the order screen of your shop (plugin WooCommerce 1.16.0 / EDD 1.11.0 or newer).'),
+      problem(422, 'refund_amount_exceeds_paid', 'More than what is left'),
+    ];
+    for (const body of answers) {
+      const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`POST /v1/invoices/${PAID}/refunds`]: () => ({ status: Number(body['status']), body }) }) }]);
+      const result = await call('create_refund', { invoiceId: PAID });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain(`${String(body['code'])}: ${String(body['detail'])}`);
+    }
+    expect(errorText(new UnexpectedResponseError('x'))).toContain('UnexpectedResponseError');
+  });
+
+  it('makes a new buyer link and cancels a refund, in whichever store has it', async () => {
+    const link = example('POST', '/v1/refunds/{refundId}/link', 200);
+    const cancelled = example('POST', '/v1/refunds/{refundId}/cancel', 200);
+    const { call } = await serverWith([
+      { routes: storeRoutes('Main', 's1', { ...missing(`POST /v1/refunds/${REFUND}/link`), ...missing(`POST /v1/refunds/${REFUND}/cancel`) }), known: { id: 's1', name: 'Main' } },
+      { routes: storeRoutes('Second', 's2', { [`POST /v1/refunds/${REFUND}/link`]: () => ({ status: 200, body: link }), [`POST /v1/refunds/${REFUND}/cancel`]: () => ({ status: 200, body: cancelled }) }), known: { id: 's2', name: 'Second' } },
+    ]);
+    const fresh = await call('new_refund_link', { refundId: REFUND });
+    expect(fresh.structuredContent).toEqual({ store: 'Second', refundId: REFUND, refundUrl: link['refundUrl'] });
+    expect(textOf(fresh)).toContain('the previous one no longer works');
+    const done = await call('cancel_refund', { refundId: REFUND });
+    expect(textOf(done)).toMatch(/of store "Second" is cancelled\./);
+    expect(textOf(await call('new_refund_link', { refundId: REFUND, store: 'Main' }))).toBe(`not_found: no connected store has refund ${REFUND}.`);
+    expect(textOf(await call('cancel_refund', { refundId: REFUND, store: 'Main' }))).toBe(`not_found: no connected store has refund ${REFUND}.`);
+    const late = await serverWith([{ routes: storeRoutes('Main', 's1', { [`POST /v1/refunds/${REFUND}/cancel`]: () => ({ status: 409, body: problem(409, 'refund_not_cancellable', 'Its transfer was seen') }), [`POST /v1/refunds/${REFUND}/link`]: () => ({ status: 409, body: problem(409, 'refund_address_already_set', 'Has its address') }) }) }]);
+    expect(textOf(await late.call('cancel_refund', { refundId: REFUND }))).toContain('refund_not_cancellable: Its transfer was seen Only a refund awaiting');
+    expect(textOf(await late.call('new_refund_link', { refundId: REFUND }))).toContain('refund_address_already_set');
+  });
+
+  it('hides the three writing refund tools in read-only mode and keeps the reading ones', async () => {
+    const readOnly = await serverWith([{ routes: storeRoutes('Main', 's1') }], true);
+    const offered = (await readOnly.client.listTools()).tools.map((t) => t.name);
+    for (const name of ['create_refund', 'new_refund_link', 'cancel_refund']) expect(offered).not.toContain(name);
+    expect(offered).toEqual(expect.arrayContaining(['list_refunds', 'get_refund', 'export_transactions', 'export_invoices']));
+  });
+});
+
+describe('CSV exports (spec SPEC-release-refunds-csv-integrations 3.4)', () => {
+  const ROWS = 'date,kind,invoice_id\r\n2026-11-02T10:00:00.000Z,payment,0b7e2f4c-8d1a-4c3b-9e5f-1a2b3c4d5e6f\r\n';
+  const csv = () => ({ status: 200, text: `\ufeff${ROWS}`, contentType: 'text/csv; charset=utf-8' });
+
+  it('returns the transactions file of a period as its own text block', async () => {
+    const { call, fakes } = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/exports/transactions.csv': csv }) }]);
+    const result = await call('export_transactions', { createdFrom: '2026-11-01', createdTo: '2026-11-30' });
+    expect(result.content).toEqual([
+      { type: 'text', text: 'Transactions of store "Main" from 2026-11-01 to 2026-11-30, CSV with a header row:' },
+      { type: 'text', text: ROWS },
+    ]);
+    const exported = fakes[0]?.sent.find((s) => s.key === 'GET /v1/exports/transactions.csv');
+    expect([exported?.url.searchParams.get('createdFrom'), exported?.url.searchParams.get('createdTo')]).toEqual(['2026-11-01', '2026-11-30']);
+    expect(exported?.headers['accept']).toBe('text/csv');
+  });
+
+  it('returns the invoices file with its filters, and only those given', async () => {
+    const { call, fakes } = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/exports/invoices.csv': csv }) }]);
+    const result = await call('export_invoices', { createdFrom: '2026-11-01', createdTo: '2026-11-30', status: 'paid', source: 'woocommerce' });
+    expect(textOf(result)).toContain('Invoices of store "Main" from 2026-11-01 to 2026-11-30');
+    const exports = () => fakes[0]?.sent.filter((s) => s.key === 'GET /v1/exports/invoices.csv').map((s) => s.url.search) ?? [];
+    expect(exports()).toEqual(['?createdFrom=2026-11-01&createdTo=2026-11-30&status=paid&source=woocommerce']);
+    await call('export_invoices', { createdFrom: '2026-11-01', createdTo: '2026-11-30' });
+    expect(exports().at(-1)).toBe('?createdFrom=2026-11-01&createdTo=2026-11-30');
+  });
+
+  it('refuses a day that is not a date before any request, and passes the API refusal of a long period with its hint', async () => {
+    const { call, fakes } = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/exports/transactions.csv': () => ({ status: 400, body: problem(400, 'invalid_export_period', 'At most 366 days') }) }) }]);
+    const bad = await call('export_transactions', { createdFrom: '2026-13-45', createdTo: '2026-11-30' });
+    expect(bad.isError).toBe(true);
+    expect(fakes[0]?.sent.some((s) => s.key.includes('exports'))).toBe(false);
+    expect((await call('export_invoices', { createdFrom: '2026-11-01', createdTo: '2026-11-30', status: 'Paid; drop' })).isError).toBe(true);
+    expect(textOf(await call('export_transactions', { createdFrom: '2025-01-01', createdTo: '2026-11-30' }))).toContain('invalid_export_period: At most 366 days Give createdFrom and createdTo');
+    const failing = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/exports/invoices.csv': () => ({ status: 422, body: problem(422, 'export_too_large', 'Too many rows') }) }) }]);
+    expect(textOf(await failing.call('export_invoices', { createdFrom: '2026-01-01', createdTo: '2026-11-30' }))).toContain('export_too_large: Too many rows The period has more than 100,000 rows.');
   });
 });
