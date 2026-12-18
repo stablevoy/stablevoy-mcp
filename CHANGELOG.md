@@ -7,6 +7,7 @@
 - summarize_payments shows shortfallInvoices and shortfallUsd per store and in the total.
 - new_refund_link is removed, use reissue_refund_link. It does the same: a new buyer link for a refund still waiting for the address. Read-only mode leaves it out like before.
 - An invoice answer without a field the API always sends (such as source) now comes back as an error naming the field, instead of a null in the result.
+- Clearer descriptions of get_subscription (what past_due leads to), list_subscriptions, get_refund, create_refund and cancel_refund (what a successful cancel returns). Behaviour unchanged.
 - Needs the stablevoy SDK 2.0.0. The bundled OpenAPI snapshot is refreshed.
 
 ## 0.11.0

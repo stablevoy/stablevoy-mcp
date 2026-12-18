@@ -21,7 +21,7 @@ export class ListSubscriptionsTool implements Tool {
   readonly name = 'list_subscriptions';
   readonly title = 'List subscriptions';
   readonly description =
-    'Lists subscriptions newest first, to find one when you have no id. Needs a store key (npx stablevoy-mcp login). The filters are optional and combine: status, externalReference (exact) and limit (1 to 100, 20 by default). Each call returns one page per store: its name, the subscriptions and nextCursor. For the next page pass nextCursor as cursor with the same store. No match is an empty list. It only reads: subscriptions are created and cancelled by the shop through the API or in the dashboard. Use get_subscription for the billing periods of one subscription. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+    'Lists subscriptions newest first, to find one when you have no id. Needs a store key (npx stablevoy-mcp login). The filters are optional and combine. Each call returns one page per store: its name, the subscriptions and nextCursor. For the next page pass nextCursor as cursor with the same store. No match is an empty list. It only reads. The shop creates and cancels subscriptions through the API or in the dashboard. Use get_subscription for the billing periods of one subscription. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
   readonly input = {
     status: z.enum(['active', 'past_due', 'cancelled', 'ended']).optional().describe('active, past_due (a period went unpaid), cancelled or ended.'),
     externalReference: z.string().min(1).max(200).optional().describe('The reference the shop gave the subscription, matched exactly.'),
