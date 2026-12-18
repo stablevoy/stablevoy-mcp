@@ -52,7 +52,7 @@ describe('keyless server (spec SPEC-mcp-prompts-resources 2)', () => {
       list_refunds: { invoiceId: ID },
       create_refund: { invoiceId: ID },
       get_refund: { refundId: ID },
-      new_refund_link: { refundId: ID },
+      reissue_refund_link: { refundId: ID },
       cancel_refund: { refundId: ID },
       export_transactions: { createdFrom: '2026-11-01', createdTo: '2026-11-30' },
       export_invoices: { createdFrom: '2026-11-01', createdTo: '2026-11-30' },
@@ -67,7 +67,7 @@ describe('keyless server (spec SPEC-mcp-prompts-resources 2)', () => {
   it('keeps the write tools out in read-only mode, with or without a key', async () => {
     for (const { client } of [await keyless(true), await keyed(true)]) {
       const names = (await client.listTools()).tools.map((t) => t.name);
-      for (const write of ['create_invoice', 'cancel_invoice', 'create_refund', 'new_refund_link', 'cancel_refund']) expect(names).not.toContain(write);
+      for (const write of ['create_invoice', 'cancel_invoice', 'create_refund', 'reissue_refund_link', 'cancel_refund']) expect(names).not.toContain(write);
       expect(names).toHaveLength(16);
     }
   });

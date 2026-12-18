@@ -49,7 +49,7 @@ export class CreateInvoiceTool implements Tool {
       const options = args.reference === undefined ? {} : { idempotencyKey: idempotencyKeyOf((await client.identity()).id, price.key, args.reference) };
       const created = await client.api.invoices.create({ ...price.body, ...(args.reference === undefined ? {} : { externalReference: args.reference }), ...(args.returnUrl === undefined ? {} : { returnUrl: args.returnUrl }), ...(args.expiresInMinutes === undefined ? {} : { expiresInMinutes: args.expiresInMinutes }) }, options);
       const view = invoiceView(created.invoice);
-      const shown = priceView(created.invoice.pricing ?? null);
+      const shown = priceView(created.invoice.pricing);
       const priced = shown === null ? '' : ` for ${String(shown['amount'])} ${String(shown['currency'])} (${String(view['amountUsd'])} USD)`;
       const summary = created.replayed ? `This invoice already existed for that price and reference: ${created.checkoutUrl}` : `Invoice created${priced}. Payment link: ${created.checkoutUrl}`;
       return toolResult(summary, { ...view, checkoutUrl: created.checkoutUrl, unavailableNetworks: created.unavailableNetworks, replayed: created.replayed });

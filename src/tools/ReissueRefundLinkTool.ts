@@ -8,9 +8,9 @@ import { toolError } from './ToolError.js';
 import { toolResult } from './ToolResult.js';
 
 /** A new buyer link for a refund that waits for the address (spec SPEC-release-refunds-csv-integrations 3.4). Writes, so it is absent in read-only mode. */
-export class NewRefundLinkTool implements Tool {
-  readonly name = 'new_refund_link';
-  readonly title = 'Make a new refund link';
+export class ReissueRefundLinkTool implements Tool {
+  readonly name = 'reissue_refund_link';
+  readonly title = 'Reissue the buyer link of a refund';
   readonly description =
     'Makes a new buyer link for a refund still waiting for the buyer address, when the first link was lost or create_refund returned none. Needs a store key (npx stablevoy-mcp login). The previous link stops working at once. Send the new link to the buyer yourself. It works only while the status is awaiting_address. Once the address is given it fails, because the address can be given only once. Without store every connected store is tried, and an id no store has gives not_found. Use get_refund first if you are not sure of the status. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
   readonly input = { refundId: refundIdArgument, store: storeArgument };

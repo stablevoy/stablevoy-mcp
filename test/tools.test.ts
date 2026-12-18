@@ -56,8 +56,8 @@ describe('the MCP server (spec SPEC-mcp-server 3.3)', () => {
   it('lists every tool with annotations, and none that writes in read-only mode', async () => {
     const { client } = await serverWith([{ routes: storeRoutes('Main', 's1') }]);
     const { tools } = await client.listTools();
-    const writes = ['cancel_invoice', 'create_invoice', 'create_refund', 'new_refund_link', 'cancel_refund'];
-    expect(tools.map((t) => t.name).sort()).toEqual(['cancel_invoice', 'cancel_refund', 'create_invoice', 'create_refund', 'export_invoices', 'export_transactions', 'get_checkout_funnel', 'get_checkout_trail', 'get_doc', 'get_invoice', 'get_refund', 'get_store', 'get_subscription', 'list_invoices', 'list_refunds', 'list_stores', 'list_subscriptions', 'list_unmatched_transfers', 'new_refund_link', 'search_docs', 'summarize_payments']);
+    const writes = ['cancel_invoice', 'create_invoice', 'create_refund', 'reissue_refund_link', 'cancel_refund'];
+    expect(tools.map((t) => t.name).sort()).toEqual(['cancel_invoice', 'cancel_refund', 'create_invoice', 'create_refund', 'export_invoices', 'export_transactions', 'get_checkout_funnel', 'get_checkout_trail', 'get_doc', 'get_invoice', 'get_refund', 'get_store', 'get_subscription', 'list_invoices', 'list_refunds', 'list_stores', 'list_subscriptions', 'list_unmatched_transfers', 'reissue_refund_link', 'search_docs', 'summarize_payments']);
     expect(tools.find((t) => t.name === 'create_invoice')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools.find((t) => t.name === 'cancel_invoice')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
     expect(tools.filter((t) => !writes.includes(t.name)).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
@@ -85,8 +85,8 @@ describe('the MCP server (spec SPEC-mcp-server 3.3)', () => {
       get_subscription: 'list_subscriptions',
       list_refunds: 'get_refund',
       get_refund: 'list_refunds',
-      create_refund: 'new_refund_link',
-      new_refund_link: 'get_refund',
+      create_refund: 'reissue_refund_link',
+      reissue_refund_link: 'get_refund',
       cancel_refund: 'get_refund',
       export_transactions: 'export_invoices',
       export_invoices: 'export_transactions',
@@ -114,6 +114,12 @@ describe('the MCP server (spec SPEC-mcp-server 3.3)', () => {
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toMatchObject({ id: 's1', name: 'Main', payoutAddresses: example('GET', '/v1/store', 200)['payoutAddresses'], invoiceRangeUsd: { min: expect.any(String) as unknown, max: expect.any(String) as unknown } });
     expect(textOf(result)).toMatch(/^Store "Main" is active; invoices from \d+\.\d\d to \d+\.\d\d USD\./);
+  });
+
+  it('shows the underpayment tolerance as a percent and a dollar ceiling, without the platform caps', async () => {
+    const tolerance = { percentBps: 150, maxUsdCents: 500, capPercentBps: 1000, capUsdCents: 1000 };
+    const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/store': () => ({ status: 200, body: { ...example('GET', '/v1/store', 200), id: 's1', name: 'Main', underpaymentTolerance: tolerance } }) }) }]);
+    expect((await call('get_store')).structuredContent).toMatchObject({ underpaymentTolerance: { percent: '1.50', maxUsd: '5.00' } });
   });
 
   it('shows the invoice range the API gives for the store, also above the platform cap for a raised account', async () => {
@@ -344,6 +350,8 @@ describe('payment summary and unmatched transfers (spec SPEC-mcp-docs-summary-un
     ]);
     const result = (await call('summarize_payments', { period: 'this_month' })).structuredContent as { stores: { store: string }[]; total: Record<string, unknown> };
     expect(result.stores.map((s) => s.store)).toEqual(['Main', 'Second']);
+    expect(result.total).toMatchObject({ shortfallUsd: '1.60', shortfallInvoices: 2 });
+    expect(result.stores[0]).toMatchObject({ shortfallUsd: '0.80', shortfallInvoices: 1 });
     expect(result.total).toMatchObject({ invoices: { count: 24, byStatus: { paid: 16 } }, invoicedUsd: '970.00', receivedUsd: '3.50', byNetwork: [{ network: 'base', payments: 4, receivedUsd: '3.00' }, { network: 'tron', payments: 2, receivedUsd: '0.50' }] });
   });
 
@@ -548,10 +556,20 @@ describe('subscriptions (spec SPEC-sdk-mcp-subscriptions 3.2)', () => {
       const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/invoices/${INVOICE}`]: () => ({ status: 200, body: { ...invoice, id: INVOICE, source: sent } }) }) }]);
       expect((await call('get_invoice', { invoiceId: INVOICE })).structuredContent).toMatchObject({ source: shown });
     }
-    const older: Record<string, unknown> = { ...invoice, id: INVOICE };
-    delete older['source'];
-    const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/invoices/${INVOICE}`]: () => ({ status: 200, body: older }) }) }]);
-    expect((await call('get_invoice', { invoiceId: INVOICE })).structuredContent).toMatchObject({ source: null });
+    const withoutSource: Record<string, unknown> = { ...invoice, id: INVOICE };
+    delete withoutSource['source'];
+    const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/invoices/${INVOICE}`]: () => ({ status: 200, body: withoutSource }) }) }]);
+    const refused = await call('get_invoice', { invoiceId: INVOICE });
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toContain('invoice.source is missing');
+  });
+
+  it('shows the shortfall a paid invoice was accepted with, 0.00 when paid in full', async () => {
+    const invoice = example('GET', '/v1/invoices/{invoiceId}', 200);
+    for (const [cents, shown] of [[80, '0.80'], [0, '0.00']] as const) {
+      const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/invoices/${INVOICE}`]: () => ({ status: 200, body: { ...invoice, id: INVOICE, shortfallUsdCents: cents } }) }) }]);
+      expect((await call('get_invoice', { invoiceId: INVOICE })).structuredContent).toMatchObject({ shortfallUsd: shown });
+    }
   });
 });
 
@@ -618,7 +636,7 @@ describe('refunds (spec SPEC-release-refunds-csv-integrations 3.4)', () => {
       { routes: storeRoutes('Second', 's2', { [`POST /v1/invoices/${PAID}/refunds`]: () => ({ status: 201, body: { ...created, refundUrl: null } }) }), known: { id: 's2', name: 'Second' } },
     ]);
     const replay = await call('create_refund', { invoiceId: PAID, reference: 'r1' });
-    expect(textOf(replay)).toMatch(/^This refund already existed .* make a new one with new_refund_link\./);
+    expect(textOf(replay)).toMatch(/^This refund already existed .* make a new one with reissue_refund_link\./);
     expect(replay.structuredContent).toMatchObject({ store: 'Second', refundUrl: null });
     expect(textOf(await call('create_refund', { invoiceId: PAID, amount: '5' }))).toBe('invalid_amount: give amount with currency, or neither to refund everything left.');
     expect(textOf(await call('create_refund', { invoiceId: PAID, currency: 'USD' }))).toBe('invalid_amount: give amount with currency, or neither to refund everything left.');
@@ -647,22 +665,22 @@ describe('refunds (spec SPEC-release-refunds-csv-integrations 3.4)', () => {
       { routes: storeRoutes('Main', 's1', { ...missing(`POST /v1/refunds/${REFUND}/link`), ...missing(`POST /v1/refunds/${REFUND}/cancel`) }), known: { id: 's1', name: 'Main' } },
       { routes: storeRoutes('Second', 's2', { [`POST /v1/refunds/${REFUND}/link`]: () => ({ status: 200, body: link }), [`POST /v1/refunds/${REFUND}/cancel`]: () => ({ status: 200, body: cancelled }) }), known: { id: 's2', name: 'Second' } },
     ]);
-    const fresh = await call('new_refund_link', { refundId: REFUND });
+    const fresh = await call('reissue_refund_link', { refundId: REFUND });
     expect(fresh.structuredContent).toEqual({ store: 'Second', refundId: REFUND, refundUrl: link['refundUrl'] });
     expect(textOf(fresh)).toContain('the previous one no longer works');
     const done = await call('cancel_refund', { refundId: REFUND });
     expect(textOf(done)).toMatch(/of store "Second" is cancelled\./);
-    expect(textOf(await call('new_refund_link', { refundId: REFUND, store: 'Main' }))).toBe(`not_found: no connected store has refund ${REFUND}.`);
+    expect(textOf(await call('reissue_refund_link', { refundId: REFUND, store: 'Main' }))).toBe(`not_found: no connected store has refund ${REFUND}.`);
     expect(textOf(await call('cancel_refund', { refundId: REFUND, store: 'Main' }))).toBe(`not_found: no connected store has refund ${REFUND}.`);
     const late = await serverWith([{ routes: storeRoutes('Main', 's1', { [`POST /v1/refunds/${REFUND}/cancel`]: () => ({ status: 409, body: problem(409, 'refund_not_cancellable', 'Its transfer was seen') }), [`POST /v1/refunds/${REFUND}/link`]: () => ({ status: 409, body: problem(409, 'refund_address_already_set', 'Has its address') }) }) }]);
     expect(textOf(await late.call('cancel_refund', { refundId: REFUND }))).toContain('refund_not_cancellable: Its transfer was seen Only a refund awaiting');
-    expect(textOf(await late.call('new_refund_link', { refundId: REFUND }))).toContain('refund_address_already_set');
+    expect(textOf(await late.call('reissue_refund_link', { refundId: REFUND }))).toContain('refund_address_already_set');
   });
 
   it('hides the three writing refund tools in read-only mode and keeps the reading ones', async () => {
     const readOnly = await serverWith([{ routes: storeRoutes('Main', 's1') }], true);
     const offered = (await readOnly.client.listTools()).tools.map((t) => t.name);
-    for (const name of ['create_refund', 'new_refund_link', 'cancel_refund']) expect(offered).not.toContain(name);
+    for (const name of ['create_refund', 'reissue_refund_link', 'cancel_refund']) expect(offered).not.toContain(name);
     expect(offered).toEqual(expect.arrayContaining(['list_refunds', 'get_refund', 'export_transactions', 'export_invoices']));
   });
 });

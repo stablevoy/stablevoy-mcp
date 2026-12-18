@@ -65,7 +65,7 @@ With no login and no `STABLEVOY_API_KEY` the server still starts and lists every
 
 ### Read-only
 
-Add `"STABLEVOY_MCP_READ_ONLY": "true"` to `env`: create_invoice, cancel_invoice, create_refund, new_refund_link and cancel_refund are then not offered at all.
+Add `"STABLEVOY_MCP_READ_ONLY": "true"` to `env`: create_invoice, cancel_invoice, create_refund, reissue_refund_link and cancel_refund are then not offered at all.
 
 ## Change the stores
 
@@ -80,12 +80,12 @@ Adding a store always goes through the browser, since it needs your wallet. The 
 | Tool | What it does |
 | --- | --- |
 | list_stores | The connected stores, whether each can take payments and its EVM payout status. |
-| get_store | A store's settings: networks, payout addresses, the EVM payout status, invoice limits, fee, website, return and webhook URLs, and the state of the webhook endpoint (active, failing or paused). Read only. |
+| get_store | A store's settings: networks, payout addresses, the EVM payout status, invoice limits, fee, the underpayment tolerance (how much less than the amount due new EVM invoices accept), website, return and webhook URLs, and the state of the webhook endpoint (active, failing or paused). Read only. |
 | create_invoice | An invoice for an amount in dollars ("19.99"), or in one of 30 shop currencies (amount "49.99" with currency "EUR", turned into dollars once at creation), with an optional reference, return URL and payment window (expiresInMinutes, 15 to 10080; the store default when left out); returns the payment link, which you send to the buyer yourself. The same price and reference return the same invoice instead of a second one. |
 | cancel_invoice | Cancels an invoice no payment has been seen for, so the buyer is told not to pay it. Money that still arrives later marks it paid_late. |
-| get_invoice | An invoice by id, with the payments received and where it came from (for a subscription period, the subscription and period). |
+| get_invoice | An invoice by id, with the payments received, where it came from (for a subscription period, the subscription and period) and the shortfall a paid invoice was accepted with under the underpayment tolerance. |
 | list_invoices | Invoices newest first, filtered by status, source (subscription for the invoices of billing periods), search and the days they were created. |
-| summarize_payments | Totals for a period (last_7_days, last_30_days, this_month, last_month, last_3_months, or your own days, at most 92 per call): invoices per status, the amount invoiced and the money received per network and token. With several stores, each store and the total. |
+| summarize_payments | Totals for a period (last_7_days, last_30_days, this_month, last_month, last_3_months, or your own days, at most 92 per call): invoices per status, the amount invoiced, the money received per network and token, and how many paid invoices were accepted below their amount under the underpayment tolerance and by how much. With several stores, each store and the total. |
 | get_checkout_funnel | Where buyers stop on the payment page for a period (the same periods and days as summarize_payments): how many invoices were opened on the page or in the widget, had a wallet started or a transaction sent, saw a payment and were paid. Counts of invoices, nothing about the buyer. With several stores, each store and the total. |
 | get_checkout_trail | The payment page steps of one invoice, oldest first, from its creation to the outcome, each with the time it was first reached. |
 | list_unmatched_transfers | Payments to your Tron wallet that matched no invoice, usually an exchange that took its fee out of the amount. Read only: you attach them to invoices in the dashboard. |
@@ -94,7 +94,7 @@ Adding a store always goes through the browser, since it needs your wallet. The 
 | list_refunds | The refunds of an invoice and what is left to refund on each network and token. |
 | get_refund | A refund by id: status, amount in the token, buyer address, the payout wallets it must come from and the transfer once seen. |
 | create_refund | Starts a full or partial refund (an amount in USD or in the invoice currency, with an optional reason and reference) and returns the link where the buyer gives the wallet. You send the money yourself from your payout wallet in the dashboard. A store connected to the WooCommerce or Easy Digital Downloads plugin refunds from the order screen of the shop instead. |
-| new_refund_link | A new buyer link for a refund still waiting for the address; the old one stops working. |
+| reissue_refund_link | A new buyer link for a refund still waiting for the address; the old one stops working. |
 | cancel_refund | Cancels a refund whose transfer was not seen yet, so the amount can be refunded again. |
 | export_transactions | The payments and refunds of a period as CSV, with fees and transaction hashes, at most 366 days per call. |
 | export_invoices | The invoices created in a period as CSV, filtered by status and source, at most 366 days per call. |
@@ -127,7 +127,7 @@ The public Stablevoy documentation as read-only resources, no key needed: every 
 | --- | --- |
 | STABLEVOY_API_KEY | One store key; when set, the login keys are not used. |
 | STABLEVOY_MCP_PROFILE | Which login profile to use, `default` by default. |
-| STABLEVOY_MCP_READ_ONLY | `true` leaves create_invoice, cancel_invoice, create_refund, new_refund_link and cancel_refund out. |
+| STABLEVOY_MCP_READ_ONLY | `true` leaves create_invoice, cancel_invoice, create_refund, reissue_refund_link and cancel_refund out. |
 | STABLEVOY_API_URL | The API, `https://api.stablevoy.com` by default. |
 | STABLEVOY_SITE_URL | The site the documentation tools read, `https://stablevoy.com` by default. |
 

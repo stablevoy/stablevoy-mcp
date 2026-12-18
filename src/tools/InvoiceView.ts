@@ -7,12 +7,13 @@ export function invoiceView(invoice: Invoice): Record<string, unknown> {
     id: invoice.id,
     status: invoice.status,
     amountUsd: usdOf(invoice.amountUsdCents),
-    price: priceView(invoice.pricing ?? null),
+    price: priceView(invoice.pricing),
     reference: invoice.externalReference,
-    source: sourceView(invoice.source ?? null),
+    source: sourceView(invoice.source),
     createdAt: invoice.createdAt.toISOString(),
     expiresAt: invoice.expiresAt.toISOString(),
     paidAt: invoice.paidAt?.toISOString() ?? null,
+    shortfallUsd: usdOf(invoice.shortfallUsdCents),
     holdReason: invoice.holdReason,
     networks: invoice.depositAddresses.map((d) => d.network),
     payments: invoice.payments.map((p) => ({ network: p.network, token: p.token, amount: p.amount, txHash: p.txHash, status: p.status, detectedAt: p.detectedAt.toISOString() })),
@@ -27,10 +28,9 @@ export function priceView(pricing: InvoicePricing | null): Record<string, unknow
 
 /**
  * Where the invoice came from: the kind, the plugin for a plugin invoice, and the subscription, period and attempt for a
- * period invoice of a subscription. Null when the API answer carries no source.
+ * period invoice of a subscription.
  */
-export function sourceView(source: InvoiceSource | null): Record<string, unknown> | null {
-  if (source === null) return null;
+export function sourceView(source: InvoiceSource): Record<string, unknown> {
   if (source.kind === 'subscription') return { kind: source.kind, subscriptionId: source.subscriptionId, periodIndex: source.periodIndex, periodAttempt: source.periodAttempt };
   return source.kind === 'plugin' ? { kind: source.kind, platform: source.platform } : { kind: source.kind };
 }

@@ -6,12 +6,12 @@
     "url": "https://github.com/stablevoy/stablevoy-mcp",
     "source": "github"
   },
-  "version": "0.11.0",
+  "version": "0.12.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "stablevoy-mcp",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "transport": {
         "type": "stdio"
       },
@@ -25,7 +25,7 @@
         },
         {
           "name": "STABLEVOY_MCP_READ_ONLY",
-          "description": "true leaves create_invoice, cancel_invoice, create_refund, new_refund_link and cancel_refund out: read tools only.",
+          "description": "true leaves create_invoice, cancel_invoice, create_refund, reissue_refund_link and cancel_refund out: read tools only.",
           "isRequired": false,
           "format": "string",
           "isSecret": false

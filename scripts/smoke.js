@@ -43,8 +43,8 @@ async function toolsOf(env) {
 }
 
 const withKey = await toolsOf({ STABLEVOY_API_KEY: 'sk_live_smoke', STABLEVOY_MCP_PROFILE: '' });
-const all = 'cancel_invoice,cancel_refund,create_invoice,create_refund,export_invoices,export_transactions,get_checkout_funnel,get_checkout_trail,get_doc,get_invoice,get_refund,get_store,get_subscription,list_invoices,list_refunds,list_stores,list_subscriptions,list_unmatched_transfers,new_refund_link,search_docs,summarize_payments';
-const writes = ['cancel_invoice', 'cancel_refund', 'create_invoice', 'create_refund', 'new_refund_link'];
+const all = 'cancel_invoice,cancel_refund,create_invoice,create_refund,export_invoices,export_transactions,get_checkout_funnel,get_checkout_trail,get_doc,get_invoice,get_refund,get_store,get_subscription,list_invoices,list_refunds,list_stores,list_subscriptions,list_unmatched_transfers,reissue_refund_link,search_docs,summarize_payments';
+const writes = ['cancel_invoice', 'cancel_refund', 'create_invoice', 'create_refund', 'reissue_refund_link'];
 const prompts = 'client_payments,getting_started,payments_summary,review_unmatched_transfers,unpaid_invoices';
 const templates = 'stablevoy://docs/{+page}';
 const check = (run, label) => {

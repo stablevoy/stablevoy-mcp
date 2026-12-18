@@ -24,6 +24,8 @@ interface Totals {
   byStatus: Record<string, number>;
   invoicedCents: number;
   receivedMicros: bigint;
+  shortfallMicros: bigint;
+  shortfallInvoices: number;
   byNetwork: Map<string, { network: string; token: string; payments: number; micros: bigint }>;
 }
 
@@ -32,7 +34,7 @@ export class SummarizePaymentsTool implements Tool {
   readonly name = 'summarize_payments';
   readonly title = 'Sum up invoices and payments for a period';
   readonly description =
-    'Sums up the invoices created in a period, instead of paging through list_invoices. Needs a store key (npx stablevoy-mcp login). It returns how many invoices are in each status, invoicedUsd (cancelled and expired left out), receivedUsd (confirmed payments that passed sanctions screening) and the money per network and token. Pass either period or both createdFrom and createdTo as UTC days. A period together with dates, or only one of the two dates, is refused. One call covers at most 92 days; ask for a year in four quarters. Without store and with several stores you get one summary per store plus a total. Use list_invoices to see the invoices themselves. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+    'Sums up the invoices created in a period, instead of paging through list_invoices. Needs a store key (npx stablevoy-mcp login). It returns how many invoices are in each status, invoicedUsd (cancelled and expired left out), receivedUsd (confirmed payments that passed sanctions screening), the money per network and token, and shortfallInvoices with shortfallUsd: how many paid invoices were accepted below their amount under the underpayment tolerance of the store and by how much in total. Pass either period or both createdFrom and createdTo as UTC days. A period together with dates, or only one of the two dates, is refused. One call covers at most 92 days; ask for a year in four quarters. Without store and with several stores you get one summary per store plus a total. Use list_invoices to see the invoices themselves. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
   readonly input = {
     period: z.enum(PERIODS).optional().describe('A ready-made range of UTC days ending today. Leave out when giving dates.'),
     createdFrom: z.string().regex(DAY).optional().describe('First UTC day, YYYY-MM-DD, with createdTo.'),
@@ -75,12 +77,14 @@ export class SummarizePaymentsTool implements Tool {
   }
 
   private static add(summaries: readonly InvoiceSummary[]): Totals {
-    const totals: Totals = { invoiceCount: 0, byStatus: {}, invoicedCents: 0, receivedMicros: 0n, byNetwork: new Map() };
+    const totals: Totals = { invoiceCount: 0, byStatus: {}, invoicedCents: 0, receivedMicros: 0n, shortfallMicros: 0n, shortfallInvoices: 0, byNetwork: new Map() };
     for (const s of summaries) {
       totals.invoiceCount += s.invoiceCount;
       for (const [status, count] of Object.entries(s.invoicesByStatus)) totals.byStatus[status] = (totals.byStatus[status] ?? 0) + count;
       totals.invoicedCents += s.invoicedUsdCents;
       totals.receivedMicros += BigInt(s.receivedUsdMicros);
+      totals.shortfallMicros += BigInt(s.shortfallUsdMicros);
+      totals.shortfallInvoices += s.shortfallInvoiceCount;
       for (const n of s.byNetwork) {
         const key = `${n.network} ${n.token}`;
         const sum = totals.byNetwork.get(key) ?? { network: n.network, token: n.token, payments: 0, micros: 0n };
@@ -97,6 +101,8 @@ export class SummarizePaymentsTool implements Tool {
       invoices: { count: totals.invoiceCount, byStatus: totals.byStatus },
       invoicedUsd: usdOf(totals.invoicedCents),
       receivedUsd: usdOfMicros(totals.receivedMicros),
+      shortfallUsd: usdOfMicros(totals.shortfallMicros),
+      shortfallInvoices: totals.shortfallInvoices,
       byNetwork: [...totals.byNetwork.values()].map((n) => ({ network: n.network, token: n.token, payments: n.payments, receivedUsd: usdOfMicros(n.micros) })),
     };
   }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0
+
+- get_invoice, list_invoices, create_invoice and cancel_invoice show shortfallUsd: how much less than amountUsd a paid invoice was accepted with under the underpayment tolerance of the store, 0.00 when it was paid in full.
+- get_store shows underpaymentTolerance: percent and maxUsd, the smaller of the two applying to new EVM invoices. It is set only in the dashboard; Tron invoices always need the exact amount.
+- summarize_payments shows shortfallInvoices and shortfallUsd per store and in the total.
+- new_refund_link is removed, use reissue_refund_link. It does the same: a new buyer link for a refund still waiting for the address. Read-only mode leaves it out like before.
+- An invoice answer without a field the API always sends (such as source) now comes back as an error naming the field, instead of a null in the result.
+- Needs the stablevoy SDK 2.0.0. The bundled OpenAPI snapshot is refreshed.
+
 ## 0.11.0
 
 - Refunds: list_refunds (the refunds of an invoice and what is left to refund), get_refund, create_refund (full or partial, in USD or the invoice currency, with a reason and a reference that makes a repeated call return the same refund; returns the buyer link), new_refund_link and cancel_refund. No tool moves money: the merchant sends each refund from the payout wallet in the dashboard. A store connected to the WooCommerce or Easy Digital Downloads plugin refunds from the order screen of the shop and gets refunds_unavailable_with_plugin here.
