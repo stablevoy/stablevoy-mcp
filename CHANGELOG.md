@@ -9,6 +9,7 @@
 - An invoice answer without a field the API always sends (such as source) now comes back as an error naming the field, instead of a null in the result.
 - Clearer descriptions of get_subscription (what past_due leads to), list_subscriptions, get_refund, create_refund and cancel_refund (what a successful cancel returns). Behaviour unchanged.
 - Needs the stablevoy SDK 2.0.0. The bundled OpenAPI snapshot is refreshed.
+- Dev dependencies: @types/node 26.6.12, eslint 10.17.0, typescript-eslint 8.76.0.
 
 ## 0.11.0
 
