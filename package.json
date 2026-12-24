@@ -1,6 +1,6 @@
 {
   "name": "stablevoy-mcp",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "mcpName": "io.github.stablevoy/stablevoy-mcp",
   "description": "MCP server for Stablevoy: create and cancel USDT and USDC invoices, start refunds, export CSV, sum up payments, review unmatched transfers and search the docs from Claude, Cursor or any MCP client. Non-custodial: keys cannot move funds.",
   "keywords": [
@@ -55,8 +55,8 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "stablevoy": "^2.0.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "stablevoy": "^2.1.0",
     "zod": "4.6.7"
   }
 }

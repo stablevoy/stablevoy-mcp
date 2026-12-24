@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0
+
+- get_checkout_trail shows on each step the reason a payment from the buyer's wallet failed (on wallet_failed), the network the buyer was paying on and how the wallet was connected (on wallet_failed and tx_failed). When the last step is a wallet error, the first line of the answer names its reason.
+- get_checkout_trail and get_checkout_funnel know the step tx_failed: the transaction the wallet sent failed on the network.
+- Needs the stablevoy SDK 2.1.0. The bundled OpenAPI snapshot is refreshed.
+- Dependency updated: @modelcontextprotocol/sdk 1.32.3. In the lock, hono 4.13.27 (security fix GHSA-fchq-xxfc-3c5m, in a part this server does not use).
+- Dev dependencies unchanged. Not taken: typescript-eslint 8.77.0 (released less than 3 days ago), typescript 7 (major).
+
 ## 0.12.0
 
 - get_invoice, list_invoices, create_invoice and cancel_invoice show shortfallUsd: how much less than amountUsd a paid invoice was accepted with under the underpayment tolerance of the store, 0.00 when it was paid in full.

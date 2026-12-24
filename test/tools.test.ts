@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TransportError, UnexpectedResponseError } from 'stablevoy';
+import { TransportError, UnexpectedResponseError, WalletConnection, WalletFailureReason } from 'stablevoy';
 import { createServer, SERVER_INSTRUCTIONS } from '../src/server/ServerFactory.js';
 import { toolsFor } from '../src/server/toolsFor.js';
 import { StoreClient } from '../src/stores/StoreClient.js';
@@ -463,8 +463,28 @@ describe('payment page funnel and trail (spec SPEC-checkout-analytics 10.1)', ()
     expect(textOf(await none.call('get_checkout_trail', { invoiceId: INVOICE }))).toBe(`not_found: no connected store has invoice ${INVOICE}.`);
   });
 
+  it('names the reason when the buyer stopped at a wallet error', async () => {
+    const failed = { step: 'wallet_failed', at: '2026-11-20T14:02:51.000Z', surface: null, reason: 'insufficient_funds', network: 'base', connection: 'walletconnect' };
+    const lineOf = async (step: Record<string, unknown>) => {
+      const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [TRAIL_ROUTE]: () => ({ status: 200, body: { invoiceId: INVOICE, steps: [step] } }) }) }]);
+      const result = await call('get_checkout_trail', { invoiceId: INVOICE });
+      expect((result.structuredContent as { steps: unknown[] }).steps).toEqual([step]);
+      return textOf(result).split('\n')[0];
+    };
+    expect(await lineOf(failed)).toBe(`Invoice ${INVOICE} of store "Main": 1 step, last wallet_failed (insufficient_funds).`);
+    expect(await lineOf({ ...failed, reason: null })).toBe(`Invoice ${INVOICE} of store "Main": 1 step, last wallet_failed.`);
+    expect(await lineOf({ ...failed, step: 'tx_failed', reason: null })).toBe(`Invoice ${INVOICE} of store "Main": 1 step, last tx_failed.`);
+  });
+
+  it('describes tx_failed and every wallet error reason of the SDK', async () => {
+    const { client } = await serverWith([{ routes: storeRoutes('Main', 's1') }]);
+    const described = Object.fromEntries((await client.listTools()).tools.map((t) => [t.name, t.description ?? '']));
+    for (const word of ['tx_failed', ...Object.values(WalletFailureReason), ...Object.values(WalletConnection)]) expect(described['get_checkout_trail']).toContain(word);
+    expect(described['get_checkout_funnel']).toContain('tx_failed');
+  });
+
   it('says one step in the singular, and a trail without steps plainly', async () => {
-    const one = { invoiceId: INVOICE, steps: [{ step: 'created', at: '2026-11-20T14:01:12.000Z', surface: null }] };
+    const one = { invoiceId: INVOICE, steps: [{ step: 'created', at: '2026-11-20T14:01:12.000Z', surface: null, reason: null, network: null, connection: null }] };
     const single = await serverWith([{ routes: storeRoutes('Main', 's1', { [TRAIL_ROUTE]: () => ({ status: 200, body: one }) }) }]);
     expect(textOf(await single.call('get_checkout_trail', { invoiceId: INVOICE }))).toMatch(/: 1 step, last created\.\n/);
     const empty = await serverWith([{ routes: storeRoutes('Main', 's1', { [TRAIL_ROUTE]: () => ({ status: 200, body: { invoiceId: INVOICE, steps: [] } }) }) }]);
