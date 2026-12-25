@@ -118,12 +118,20 @@ describe('npx stablevoy-mcp login (spec SPEC-mcp-server 10.2)', () => {
     expect(await credentials.read('default')).toEqual(earlier);
   });
 
-  it('never saves a key it could not read back, and names by its prefix the one it could not revoke', async () => {
+  it('names by its prefix the new key it could not revoke after a failed save', async () => {
     const failing: KeyRevoker = () => Promise.reject(new TransportError('Cannot reach the Stablevoy API'));
-    await expect(login(exchangeWith([{ id: 's1', name: 'Main', apiKey: 'sk_live_abcd secret' }]), browser([]), failing).run('default', 'laptop')).rejects.toThrow('The key of store "Main" has a format this version does not know, so nothing was saved. Update stablevoy-mcp and try again.');
-    expect(await credentials.read('default')).toBeNull();
+    const full = Object.assign(new CredentialStore(path.dirname(credentials.fileOf('default'))), { write: () => Promise.reject(new Error('ENOSPC: no space left on device')) });
+    const command = new LoginCommand({ credentials: full, connect: exchangeWith([{ id: 's1', name: 'Main', apiKey: 'sk_live_abcdsecret' }]), revoke: failing, listen: () => LoopbackListener.start(DONE), openBrowser: browser([]), connectUrl: CONNECT, out, timeoutMs: 5000 });
+    await expect(command.run('default', 'laptop')).rejects.toThrow('ENOSPC');
     expect(lines.at(-1)).toContain('Could not revoke the key sk_live_abcd... of store "Main"');
     expect(lines.join('\n')).not.toContain('secret');
+  });
+
+  it('refuses a mistyped key of the answer before anything is saved, without repeating it', async () => {
+    const answer = login(exchangeWith([{ id: 's1', name: 'Main', apiKey: 'sk_live_abcd secret' }]), browser([])).run('default', 'laptop');
+    await expect(answer).rejects.toThrow('connected.stores[0].apiKey is not an API key');
+    await expect(answer).rejects.not.toThrow('secret');
+    expect(await credentials.read('default')).toBeNull();
   });
 
   it('sends the browser to "failed" when the code cannot be exchanged, and saves nothing', async () => {

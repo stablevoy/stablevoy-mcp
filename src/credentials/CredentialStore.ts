@@ -1,7 +1,7 @@
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { checkApiKey } from 'stablevoy';
 import { McpConfigError } from '../config/McpConfigError.js';
-import { checkStoreApiKey } from './StoreApiKey.js';
 import type { ProfileCredentials, StoredKey } from './StoredKey.js';
 
 const FORMAT = 1;
@@ -30,7 +30,7 @@ export class CredentialStore {
 
   /** A key read() would refuse is refused here, before the file is touched. */
   async write(profile: string, credentials: ProfileCredentials): Promise<void> {
-    const unknown = credentials.keys.find((key) => checkStoreApiKey(key.apiKey) !== 'ok');
+    const unknown = credentials.keys.find((key) => checkApiKey(key.apiKey) !== 'ok');
     if (unknown !== undefined) throw new McpConfigError(`The key of store "${unknown.storeName}" has a format this version does not know, so nothing was saved. Update stablevoy-mcp and try again.`);
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
     const file = this.fileOf(profile);
@@ -58,7 +58,7 @@ export class CredentialStore {
     const parsed: StoredKey[] = [];
     for (const key of keys as unknown[]) {
       const { storeId, storeName, apiKey } = (typeof key === 'object' && key !== null ? key : {}) as Record<string, unknown>;
-      if (typeof storeId !== 'string' || typeof storeName !== 'string' || typeof apiKey !== 'string' || checkStoreApiKey(apiKey) !== 'ok') throw broken;
+      if (typeof storeId !== 'string' || typeof storeName !== 'string' || typeof apiKey !== 'string' || checkApiKey(apiKey) !== 'ok') throw broken;
       parsed.push({ storeId, storeName, apiKey });
     }
     return { label, keys: parsed };

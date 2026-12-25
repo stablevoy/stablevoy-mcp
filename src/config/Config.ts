@@ -1,4 +1,4 @@
-import { checkStoreApiKey } from '../credentials/StoreApiKey.js';
+import { checkApiKey } from 'stablevoy';
 import { McpConfigError } from './McpConfigError.js';
 import { profileName } from './ProfileName.js';
 import { serviceUrl } from './ServiceUrl.js';
@@ -26,7 +26,7 @@ export function configFrom(env: Readonly<Record<string, string | undefined>>): C
   const profile = profileName(env['STABLEVOY_MCP_PROFILE']);
   const apiKey = env['STABLEVOY_API_KEY'];
   if (apiKey !== undefined && apiKey !== '') {
-    const check = checkStoreApiKey(apiKey);
+    const check = checkApiKey(apiKey);
     if (check === 'mistyped') throw new McpConfigError('STABLEVOY_API_KEY looks mistyped or cut: copy the key again from the dashboard');
     if (check === 'not_a_key') throw new McpConfigError('STABLEVOY_API_KEY must be a store API key (svk_live_... or svk_test_..., or the older sk_live_... or sk_test_...)');
   }

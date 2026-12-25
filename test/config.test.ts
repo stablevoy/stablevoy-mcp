@@ -33,7 +33,7 @@ describe('configuration from the environment', () => {
 
   it('refuses anything it cannot be sure of, loudly', () => {
     expect(() => configFrom({ STABLEVOY_API_KEY: 'pk_live_x' })).toThrow('STABLEVOY_API_KEY must be a store API key');
-    expect(() => configFrom({ STABLEVOY_API_KEY: 'sk_live_a b' })).toThrow('STABLEVOY_API_KEY must be a store API key');
+    expect(() => configFrom({ STABLEVOY_API_KEY: 'sk_live_a b' })).toThrow('STABLEVOY_API_KEY looks mistyped or cut');
     expect(() => configFrom({ STABLEVOY_API_KEY: `${SVK}x` })).toThrow('STABLEVOY_API_KEY looks mistyped or cut');
     expect(() => configFrom({ STABLEVOY_API_KEY: SVK.slice(0, -1) })).toThrow('STABLEVOY_API_KEY looks mistyped or cut');
     expect(() => configFrom({ STABLEVOY_MCP_READ_ONLY: 'yes' })).toThrow('STABLEVOY_MCP_READ_ONLY must be true or false');

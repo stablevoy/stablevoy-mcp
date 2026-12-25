@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1
+
+- STABLEVOY_API_KEY in the older format (sk_live_, sk_test_) with a space, a line break or a character outside printable ASCII inside is reported as mistyped or cut. The message used to say it was not a store API key.
+- Needs the stablevoy SDK 2.2.2, which has this check for every key.
+
 ## 0.14.0
 
 - Fixed: after npx stablevoy-mcp login the server, stores, logout and a second login refused the credentials file, because it held keys of the current format (svk_live_...). The file saved by an earlier version is read as it is, no new login is needed. If you deleted that file, its keys are still active: revoke them on the store page of the Stablevoy dashboard.
