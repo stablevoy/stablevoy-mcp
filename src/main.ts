@@ -17,6 +17,7 @@ import { LogoutCommand } from './login/LogoutCommand.js';
 import { LoopbackListener } from './login/LoopbackListener.js';
 import { StoresCommand } from './login/StoresCommand.js';
 import { DocsResources } from './resources/DocsResources.js';
+import { InvoicePresenter } from './tools/InvoicePresenter.js';
 import { VERSION } from './version.js';
 
 const out = (line: string): void => void process.stderr.write(`${line}\n`);
@@ -46,6 +47,7 @@ try {
     stores: new StoresCommand({ credentials, revoke, out }),
     docs,
     docsResources: new DocsResources(docs),
+    invoices: new InvoicePresenter(config.siteUrl),
     sdkFor: (apiKey) => Stablevoy.create({ apiKey, baseUrl: config.apiUrl, userAgentSuffix }),
     serve: (server) => server.connect(new StdioServerTransport()),
     out,

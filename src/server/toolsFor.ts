@@ -15,6 +15,7 @@ import { GetInvoiceTool } from '../tools/GetInvoiceTool.js';
 import { GetRefundTool } from '../tools/GetRefundTool.js';
 import { GetStoreTool } from '../tools/GetStoreTool.js';
 import { GetSubscriptionTool } from '../tools/GetSubscriptionTool.js';
+import type { InvoicePresenter } from '../tools/InvoicePresenter.js';
 import { ListInvoicesTool } from '../tools/ListInvoicesTool.js';
 import { ListRefundsTool } from '../tools/ListRefundsTool.js';
 import { ListStoresTool } from '../tools/ListStoresTool.js';
@@ -34,13 +35,13 @@ import { NOT_SIGNED_IN } from './SignInNotice.js';
  * (STABLEVOY_MCP_READ_ONLY=true) does not register the writing tools at all: create_invoice, cancel_invoice, create_refund,
  * reissue_refund_link and cancel_refund.
  */
-export function toolsFor(stores: StoreClients | null, readOnly: boolean, docs: DocsLibrary): Tool[] {
+export function toolsFor(stores: StoreClients | null, readOnly: boolean, docs: DocsLibrary, invoices: InvoicePresenter): Tool[] {
   const directory: StoreDirectory = stores ?? new SignedOutStores();
   const reads: Tool[] = [
     new ListStoresTool(directory),
     new GetStoreTool(directory),
-    new GetInvoiceTool(directory),
-    new ListInvoicesTool(directory),
+    new GetInvoiceTool(directory, invoices),
+    new ListInvoicesTool(directory, invoices),
     new SummarizePaymentsTool(directory),
     new GetCheckoutFunnelTool(directory),
     new GetCheckoutTrailTool(directory),
@@ -52,7 +53,7 @@ export function toolsFor(stores: StoreClients | null, readOnly: boolean, docs: D
     new ExportTransactionsTool(directory),
     new ExportInvoicesTool(directory),
   ];
-  const writes: Tool[] = [new CreateInvoiceTool(directory), new CancelInvoiceTool(directory), new CreateRefundTool(directory), new ReissueRefundLinkTool(directory), new CancelRefundTool(directory)];
+  const writes: Tool[] = [new CreateInvoiceTool(directory, invoices), new CancelInvoiceTool(directory, invoices), new CreateRefundTool(directory), new ReissueRefundLinkTool(directory), new CancelRefundTool(directory)];
   const storeTools = readOnly ? reads : [...reads, ...writes];
   const footer = stores === null ? NOT_SIGNED_IN : null;
   const docsTools: Tool[] = [new SearchDocsTool(docs, footer), new GetDocTool(docs, footer)];

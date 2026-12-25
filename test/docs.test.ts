@@ -8,6 +8,7 @@ import { openApiOutline } from '../src/docs/OpenApiOutline.js';
 import { MAX_SECTION_CHARS, searchSections, termsOf } from '../src/docs/SectionSearch.js';
 import { createServer } from '../src/server/ServerFactory.js';
 import { toolsFor } from '../src/server/toolsFor.js';
+import { InvoicePresenter } from '../src/tools/InvoicePresenter.js';
 import { docsToolError } from '../src/tools/DocsToolError.js';
 import { API, defaultFiles, fakeDocs, LLMS_TXT, SITE, WEBHOOKS_MD } from './support/FakeSite.js';
 import { connectClient, textOf, partsWith } from './support/McpHarness.js';
@@ -144,7 +145,7 @@ describe('the docs library', () => {
 
 describe('the docs tools', () => {
   async function docsServer(files = defaultFiles()) {
-    return connectClient(createServer('stablevoy-mcp', '0.3.0', partsWith(toolsFor(null, false, fakeDocs(files).docs), false), false));
+    return connectClient(createServer('stablevoy-mcp', '0.3.0', partsWith(toolsFor(null, false, fakeDocs(files).docs, new InvoicePresenter(SITE)), false), false));
   }
 
   it('search the pages and read one, and say when nothing matched', async () => {

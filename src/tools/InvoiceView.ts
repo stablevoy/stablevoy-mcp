@@ -1,24 +1,5 @@
-import type { Invoice, InvoicePricing, InvoiceSource } from 'stablevoy';
-import { decimalOf, usdOf } from './AmountUsd.js';
-
-/** An invoice as the model sees it: dollars as strings, dates as ISO text, the payments that came in. */
-export function invoiceView(invoice: Invoice): Record<string, unknown> {
-  return {
-    id: invoice.id,
-    status: invoice.status,
-    amountUsd: usdOf(invoice.amountUsdCents),
-    price: priceView(invoice.pricing),
-    reference: invoice.externalReference,
-    source: sourceView(invoice.source),
-    createdAt: invoice.createdAt.toISOString(),
-    expiresAt: invoice.expiresAt.toISOString(),
-    paidAt: invoice.paidAt?.toISOString() ?? null,
-    shortfallUsd: usdOf(invoice.shortfallUsdCents),
-    holdReason: invoice.holdReason,
-    networks: invoice.depositAddresses.map((d) => d.network),
-    payments: invoice.payments.map((p) => ({ network: p.network, token: p.token, amount: p.amount, txHash: p.txHash, status: p.status, detectedAt: p.detectedAt.toISOString() })),
-  };
-}
+import type { InvoicePricing, InvoiceSource } from 'stablevoy';
+import { decimalOf } from './AmountUsd.js';
 
 /** The price in the shop currency and the rate fixed at creation; null for an invoice priced in US dollars. */
 export function priceView(pricing: InvoicePricing | null): Record<string, unknown> | null {

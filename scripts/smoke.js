@@ -8,6 +8,9 @@ import path from 'node:path';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
+/** A key of the current format that no store has; its last 6 characters are the checksum. */
+const KEY = 'svk_test_' + 'smoke'.padEnd(30, 'x') + '1Gk3Bc';
+
 async function toolsOf(env) {
   const child = spawn(process.execPath, [new URL('../dist/main.js', import.meta.url).pathname], { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
   const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
@@ -42,7 +45,7 @@ async function toolsOf(env) {
   };
 }
 
-const withKey = await toolsOf({ STABLEVOY_API_KEY: 'sk_live_smoke', STABLEVOY_MCP_PROFILE: '' });
+const withKey = await toolsOf({ STABLEVOY_API_KEY: KEY, STABLEVOY_MCP_PROFILE: '' });
 const all = 'cancel_invoice,cancel_refund,create_invoice,create_refund,export_invoices,export_transactions,get_checkout_funnel,get_checkout_trail,get_doc,get_invoice,get_refund,get_store,get_subscription,list_invoices,list_refunds,list_stores,list_subscriptions,list_unmatched_transfers,reissue_refund_link,search_docs,summarize_payments';
 const writes = ['cancel_invoice', 'cancel_refund', 'create_invoice', 'create_refund', 'reissue_refund_link'];
 const prompts = 'client_payments,getting_started,payments_summary,review_unmatched_transfers,unpaid_invoices';
@@ -55,7 +58,7 @@ const check = (run, label) => {
 check(withKey, 'with a key');
 if (withKey.instructions.includes('Not signed in')) throw new Error('smoke: a server with a key says it is not signed in');
 
-const readOnly = await toolsOf({ STABLEVOY_API_KEY: 'sk_live_smoke', STABLEVOY_MCP_PROFILE: '', STABLEVOY_MCP_READ_ONLY: 'true' });
+const readOnly = await toolsOf({ STABLEVOY_API_KEY: KEY, STABLEVOY_MCP_PROFILE: '', STABLEVOY_MCP_READ_ONLY: 'true' });
 const reads = all.split(',').filter((name) => !writes.includes(name)).join(',');
 if (readOnly.names !== reads) throw new Error(`smoke: unexpected tools in read-only mode ${readOnly.names}`);
 

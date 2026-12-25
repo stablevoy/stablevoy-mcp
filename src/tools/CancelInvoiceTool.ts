@@ -1,9 +1,8 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { NotFoundError, type Invoice } from 'stablevoy';
 import { z } from 'zod';
-import type { StoreClient } from '../stores/StoreClient.js';
+import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
-import { invoiceView } from './InvoiceView.js';
+import type { InvoicePresenter } from './InvoicePresenter.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
 import { toolError } from './ToolError.js';
@@ -22,27 +21,21 @@ export class CancelInvoiceTool implements Tool {
   readonly input = { invoiceId: z.uuid().describe('The invoice id.'), store: storeArgument };
   readonly annotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true };
 
-  constructor(private readonly stores: StoreDirectory) {}
+  constructor(
+    private readonly stores: StoreDirectory,
+    private readonly invoices: InvoicePresenter,
+  ) {}
 
   async run(args: { invoiceId: string; store?: string }): Promise<CallToolResult> {
     try {
-      const candidates = args.store === undefined && this.stores.several ? this.stores.all : [await this.stores.resolve(args.store)];
-      for (const client of candidates) {
-        const invoice = await CancelInvoiceTool.cancel(client, args.invoiceId);
-        if (invoice !== null) return toolResult(`Invoice ${invoice.id} of store "${(await client.identity()).name}" is ${invoice.status}.`, { store: (await client.identity()).name, ...invoiceView(invoice) });
-      }
-      return { content: [{ type: 'text', text: `not_found: no connected store has invoice ${args.invoiceId}.` }], isError: true };
+      const found = await inOwningStore(this.stores, args.store, (client) => client.api.invoices.cancel(args.invoiceId));
+      if (found === null) return { content: [{ type: 'text', text: `not_found: no connected store has invoice ${args.invoiceId}.` }], isError: true };
+      const { client, result: invoice } = found;
+      const view = await this.invoices.view(client.api, invoice);
+      const store = (await client.identity()).name;
+      return toolResult(`Invoice ${invoice.id} of store "${store}" is ${invoice.status}.`, { store, ...view });
     } catch (error) {
       return toolError(error, args.store ?? null);
-    }
-  }
-
-  private static async cancel(client: StoreClient, invoiceId: string): Promise<Invoice | null> {
-    try {
-      return await client.api.invoices.cancel(invoiceId);
-    } catch (error) {
-      if (error instanceof NotFoundError) return null;
-      throw error;
     }
   }
 }

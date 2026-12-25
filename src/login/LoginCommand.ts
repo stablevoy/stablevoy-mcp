@@ -1,5 +1,6 @@
 import type { StablevoyConnect } from 'stablevoy';
 import type { CredentialStore } from '../credentials/CredentialStore.js';
+import type { ProfileCredentials } from '../credentials/StoredKey.js';
 import type { BrowserOpener } from './BrowserOpener.js';
 import type { KeyRevoker } from './KeyRevoker.js';
 import type { Output } from './Output.js';
@@ -14,6 +15,7 @@ export const LOGIN_TIMEOUT_MS = 5 * 60_000;
  * npx stablevoy-mcp login (spec SPEC-mcp-server 10.2): the merchant approves this computer for a set of stores in the
  * dashboard, the browser brings the code back to the loopback listener, and the code becomes one key per store. The
  * selection replaces what the profile held: the new keys are saved first, then every old key of the profile is revoked.
+ * New keys that cannot be saved are revoked at once, and the old ones stay.
  */
 export class LoginCommand {
   constructor(
@@ -55,7 +57,7 @@ export class LoginCommand {
       if (!(await this.deps.openBrowser(link.toString()))) out('The browser did not open by itself: open the address above.');
       const code = await listener.waitForCode(state, this.deps.timeoutMs);
       const connected = await this.deps.connect.exchangeApp({ code, codeVerifier: pkce.verifier });
-      await this.deps.credentials.write(profile, { label: name, keys: connected.stores.map((s) => ({ storeId: s.storeId, storeName: s.storeName, apiKey: s.apiKey })) });
+      await this.save(profile, { label: name, keys: connected.stores.map((s) => ({ storeId: s.storeId, storeName: s.storeName, apiKey: s.apiKey })) });
       // Only once the keys are saved; any failure before this reaches the browser as "failed" through close().
       listener.finish('connected');
       out(`Connected ${connected.stores.map((s) => `"${s.storeName}"`).join(', ')} as "${name}" (profile ${profile}).`);
@@ -63,6 +65,16 @@ export class LoginCommand {
       return failed.length === 0 ? 0 : 1;
     } finally {
       listener.close();
+    }
+  }
+
+  private async save(profile: string, received: ProfileCredentials): Promise<void> {
+    try {
+      await this.deps.credentials.write(profile, received);
+    } catch (error) {
+      this.deps.out('The new keys could not be saved, so they are being revoked.');
+      await revokeKeys(received.keys, this.deps.revoke, this.deps.out);
+      throw error;
     }
   }
 }

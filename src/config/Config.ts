@@ -1,4 +1,4 @@
-import { checkApiKey } from 'stablevoy';
+import { checkStoreApiKey } from '../credentials/StoreApiKey.js';
 import { McpConfigError } from './McpConfigError.js';
 import { profileName } from './ProfileName.js';
 import { serviceUrl } from './ServiceUrl.js';
@@ -8,7 +8,7 @@ export type KeySource = { readonly kind: 'key'; readonly apiKey: string } | { re
 /** Everything the server and the CLI read from the environment, once, at start (spec SPEC-mcp-server 3.2). */
 export interface Config {
   readonly apiUrl: string;
-  /** The site whose llms.txt and Markdown pages the docs tools read. */
+  /** The site whose llms.txt and Markdown pages the docs tools read, and whose payment page the invoice links open. */
   readonly siteUrl: string;
   /** The dashboard page npx stablevoy-mcp login opens. */
   readonly connectUrl: string;
@@ -26,9 +26,9 @@ export function configFrom(env: Readonly<Record<string, string | undefined>>): C
   const profile = profileName(env['STABLEVOY_MCP_PROFILE']);
   const apiKey = env['STABLEVOY_API_KEY'];
   if (apiKey !== undefined && apiKey !== '') {
-    const check = checkApiKey(apiKey);
+    const check = checkStoreApiKey(apiKey);
     if (check === 'mistyped') throw new McpConfigError('STABLEVOY_API_KEY looks mistyped or cut: copy the key again from the dashboard');
-    if (check !== 'ok' || !/^[A-Za-z0-9_-]+$/.test(apiKey)) throw new McpConfigError('STABLEVOY_API_KEY must be a store API key (svk_live_... or svk_test_..., or the older sk_live_... or sk_test_...)');
+    if (check === 'not_a_key') throw new McpConfigError('STABLEVOY_API_KEY must be a store API key (svk_live_... or svk_test_..., or the older sk_live_... or sk_test_...)');
   }
   const connectUrl = serviceUrl('STABLEVOY_CONNECT_URL', env['STABLEVOY_CONNECT_URL'], 'https://stablevoy.com/app/connect-app/', false);
   const connectPage = new URL(connectUrl);

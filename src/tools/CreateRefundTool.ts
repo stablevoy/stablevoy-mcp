@@ -1,9 +1,10 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { CreateRefundInput } from 'stablevoy';
 import { z } from 'zod';
+import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { CURRENCY_CODE_SHAPE } from './CurrencyCodeShape.js';
 import { idempotencyKeyOf } from './IdempotencyKey.js';
-import { inOwningStore } from './RefundLookup.js';
 import { refundView } from './RefundView.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
@@ -27,7 +28,7 @@ export class CreateRefundTool implements Tool {
       .regex(/^(0|[1-9]\d*)(\.\d+)?$/)
       .optional()
       .describe('Amount to refund as a decimal string, for example "12.50". Goes with currency. Leave both out to refund everything left.'),
-    currency: z.string().regex(/^[A-Za-z]{3}$/).optional().describe('ISO 4217 code of amount: USD or the currency the invoice was priced in.'),
+    currency: z.string().regex(CURRENCY_CODE_SHAPE).optional().describe('Code of amount: USD or the currency the invoice was priced in.'),
     reason: z.string().min(1).max(200).optional().describe('Why the order is refunded, kept with the refund for the merchant, 1 to 200 characters.'),
     reference: z.string().min(1).max(200).optional().describe('Your reference for this refund, for example "order-1001-refund-1", so a repeated call returns the same refund.'),
     store: storeArgument,

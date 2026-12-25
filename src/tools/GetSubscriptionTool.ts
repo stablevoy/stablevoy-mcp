@@ -1,7 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { NotFoundError, type SubscriptionDetail } from 'stablevoy';
 import { z } from 'zod';
-import type { StoreClient } from '../stores/StoreClient.js';
+import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
 import { storeArgument } from './StoreArgument.js';
 import { periodView, subscriptionView } from './SubscriptionView.js';
@@ -22,29 +21,17 @@ export class GetSubscriptionTool implements Tool {
 
   async run(args: { subscriptionId: string; store?: string }): Promise<CallToolResult> {
     try {
-      const candidates = args.store === undefined && this.stores.several ? this.stores.all : [await this.stores.resolve(args.store)];
-      for (const client of candidates) {
-        const detail = await GetSubscriptionTool.find(client, args.subscriptionId);
-        if (detail === null) continue;
-        const store = (await client.identity()).name;
-        return toolResult(`Subscription ${detail.id} of store "${store}" is ${detail.status}.`, {
-          store,
-          ...subscriptionView(detail),
-          periods: detail.periods.map(periodView),
-        });
-      }
-      return { content: [{ type: 'text', text: `not_found: no connected store has subscription ${args.subscriptionId}.` }], isError: true };
+      const found = await inOwningStore(this.stores, args.store, (client) => client.api.subscriptions.get(args.subscriptionId));
+      if (found === null) return { content: [{ type: 'text', text: `not_found: no connected store has subscription ${args.subscriptionId}.` }], isError: true };
+      const { client, result: detail } = found;
+      const store = (await client.identity()).name;
+      return toolResult(`Subscription ${detail.id} of store "${store}" is ${detail.status}.`, {
+        store,
+        ...subscriptionView(detail),
+        periods: detail.periods.map(periodView),
+      });
     } catch (error) {
       return toolError(error, args.store ?? null);
-    }
-  }
-
-  private static async find(client: StoreClient, subscriptionId: string): Promise<SubscriptionDetail | null> {
-    try {
-      return await client.api.subscriptions.get(subscriptionId);
-    } catch (error) {
-      if (error instanceof NotFoundError) return null;
-      throw error;
     }
   }
 }

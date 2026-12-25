@@ -14,7 +14,7 @@ export function openApiOutline(document: unknown, url: string, apiUrl: string): 
   const paths = object(doc?.['paths']);
   if (doc === null || paths === null) throw new DocsUnavailableError(`${url} is not an OpenAPI document.`);
   const schemas = object(object(doc['components'])?.['schemas']) ?? {};
-  const out = [`# Stablevoy API operations`, '', `Base URL: ${apiUrl}. Store endpoints take the store API key as "Authorization: Bearer sk_live_...". The full description is ${url}.`];
+  const out = [`# Stablevoy API operations`, '', `Base URL: ${apiUrl}. Store endpoints take the store API key as "Authorization: Bearer svk_live_...". The full description is ${url}.`];
   for (const [path, item] of Object.entries(paths)) {
     for (const method of METHODS) {
       const operation = object(object(item)?.[method]);

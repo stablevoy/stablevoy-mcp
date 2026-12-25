@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { TransportError, UnexpectedResponseError, WalletConnection, WalletFailureReason } from 'stablevoy';
+import { InvoiceStatus, TransportError, UnexpectedResponseError, WalletConnection, WalletFailureReason } from 'stablevoy';
 import { createServer, SERVER_INSTRUCTIONS } from '../src/server/ServerFactory.js';
 import { toolsFor } from '../src/server/toolsFor.js';
 import { StoreClient } from '../src/stores/StoreClient.js';
 import { StoreClients } from '../src/stores/StoreClients.js';
 import { centsOf, decimalOf, minorUnitsOf, tokenAmountOf, usdOf, usdOfMicros } from '../src/tools/AmountUsd.js';
 import { idempotencyKeyOf } from '../src/tools/IdempotencyKey.js';
+import { InvoicePresenter } from '../src/tools/InvoicePresenter.js';
 import { errorText } from '../src/tools/ToolError.js';
 import { fakeStablevoy, problem, type Routes } from './support/FakeApi.js';
 import { connectClient, textOf, partsWith } from './support/McpHarness.js';
@@ -13,6 +14,10 @@ import { fakeDocs } from './support/FakeSite.js';
 import { example } from './support/openApi.js';
 
 const INVOICE = '7c3360b5-e8cc-4775-8a13-7324d4f1296e';
+/** The store currency list is read by the store id, which the SDK takes only as a UUID. */
+const STORE = '0b8f0f0e-1c55-4a52-9d0e-6f1a6b1f7a11';
+const CURRENCIES = `GET /v1/stores/${STORE}/currencies`;
+const currencies = () => ({ status: 200, body: example('GET', '/v1/stores/{storeId}/currencies', 200) });
 
 function storeRoutes(name: string, id: string, extra: Routes = {}): Routes {
   return {
@@ -26,20 +31,21 @@ function storeRoutes(name: string, id: string, extra: Routes = {}): Routes {
 async function serverWith(stores: { routes: Routes; known?: { id: string; name: string } }[], readOnly = false) {
   const fakes = stores.map((s) => fakeStablevoy(s.routes));
   const clients = new StoreClients(fakes.map((f, i) => new StoreClient(f.api, stores[i]?.known ?? null)));
-  const { client, call } = await connectClient(createServer('stablevoy-mcp', '0.1.0', partsWith(toolsFor(clients, readOnly, fakeDocs().docs), true), true));
+  const { client, call } = await connectClient(createServer('stablevoy-mcp', '0.1.0', partsWith(toolsFor(clients, readOnly, fakeDocs().docs, new InvoicePresenter('https://stablevoy.com')), true), true));
   return { client, call, fakes };
 }
 
 describe('amounts and idempotency', () => {
   it('turns dollar strings into cents exactly and back', () => {
     expect([centsOf('250'), centsOf('19.9'), centsOf(' 19.99 '), centsOf('0.01')]).toEqual([25_000, 1990, 1999, 1]);
-    for (const bad of ['', '1.234', '-5', '1e3', '12,50', '1234567890']) expect(centsOf(bad), bad).toBeNull();
+    for (const bad of ['', '1.234', '-5', '1e3', '12,50', '12345678901234', '1234567890123456']) expect(centsOf(bad), bad).toBeNull();
     expect([usdOf(1999), usdOf(5), usdOf(25_000)]).toEqual(['19.99', '0.05', '250.00']);
   });
 
   it('turns a price in any currency into its smallest unit by the exponent, and back', () => {
     expect([minorUnitsOf('49.99', 2), minorUnitsOf('49.9', 2), minorUnitsOf('1500', 0), minorUnitsOf('7', 2)]).toEqual([4999, 4990, 1500, 700]);
-    for (const [bad, exponent] of [['1.5', 0], ['1.234', 2], ['', 2], ['-1', 0], ['1e3', 2]] as const) expect(minorUnitsOf(bad, exponent), bad).toBeNull();
+    for (const [bad, exponent] of [['1.5', 0], ['1.234', 2], ['', 2], ['-1', 0], ['1e3', 2], ['1000000000000000', 0], ['10000000000000', 2]] as const) expect(minorUnitsOf(bad, exponent), bad).toBeNull();
+    expect([minorUnitsOf('999999999999999', 0), minorUnitsOf('9999999999999.99', 2)]).toEqual([999_999_999_999_999, 999_999_999_999_999]);
     expect([decimalOf(4999, 2), decimalOf(1500, 0), decimalOf(5, 2)]).toEqual(['49.99', '1500', '0.05']);
   });
 
@@ -205,32 +211,42 @@ describe('the MCP server (spec SPEC-mcp-server 3.3)', () => {
   it('creates an invoice priced in another currency by its exponent, keyed by price, and names both amounts', async () => {
     const pricing = { currency: 'EUR', amount: 4999, exponent: 2, usdPerUnit: '1.0992', rateSource: 'ecb', rateAt: '2026-11-19T15:00:00.000Z' };
     const created = { ...example('POST', '/v1/invoices', 201), amountUsdCents: 5495, pricing, replayed: false };
-    const currencies = () => ({ status: 200, body: example('GET', '/v1/currencies', 200) });
-    const { call, fakes } = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/currencies': currencies, 'POST /v1/invoices': () => ({ status: 201, body: created }) }) }]);
+    const { call, fakes } = await serverWith([{ routes: storeRoutes('Main', STORE, { [CURRENCIES]: currencies, 'POST /v1/invoices': () => ({ status: 201, body: created }) }) }]);
     const result = await call('create_invoice', { amount: '49.99', currency: 'eur', reference: 'acme-october' });
     expect(textOf(result)).toContain('Invoice created for 49.99 EUR (54.95 USD). Payment link:');
     expect(result.structuredContent).toMatchObject({ amountUsd: '54.95', price: { currency: 'EUR', amount: '49.99', usdPerUnit: '1.0992', rateSource: 'ecb', rateAt: '2026-11-19T15:00:00.000Z' } });
     const post = fakes[0]?.sent.find((s) => s.key === 'POST /v1/invoices');
     expect(post?.body).toEqual({ amount: 4999, currency: 'EUR', externalReference: 'acme-october' });
-    expect(post?.headers['idempotency-key']).toBe(idempotencyKeyOf('s1', '4999 EUR', 'acme-october'));
+    expect(post?.headers['idempotency-key']).toBe(idempotencyKeyOf(STORE, '4999 EUR', 'acme-october'));
+  });
+
+  it('creates an invoice in a currency the store added itself, typed in either case', async () => {
+    const pricing = { currency: 'COINS', amount: 500, exponent: 0, usdPerUnit: '0.01', rateSource: 'merchant', rateAt: '2026-12-25T10:00:00.000Z' };
+    const created = { ...example('POST', '/v1/invoices', 201), amountUsdCents: 500, pricing, replayed: false };
+    const { call, fakes } = await serverWith([{ routes: storeRoutes('Main', STORE, { [CURRENCIES]: currencies, 'POST /v1/invoices': () => ({ status: 201, body: created }) }), known: { id: STORE, name: 'Main' } }]);
+    const result = await call('create_invoice', { amount: '500', currency: 'coins', reference: 'order-1' });
+    expect(textOf(result)).toContain('Invoice created for 500 COINS (5.00 USD). Payment link:');
+    expect(fakes[0]?.sent.map((s) => s.key)).toEqual([CURRENCIES, 'POST /v1/invoices']);
+    expect(fakes[0]?.sent.at(-1)?.body).toEqual({ amount: 500, currency: 'COINS', externalReference: 'order-1' });
+    for (const currency of ['EU', '1COINS', 'ABCDEFGHIJK', 'CO-INS']) expect((await call('create_invoice', { amount: '5', currency })).isError, currency).toBe(true);
+    expect(fakes[0]?.sent).toHaveLength(2);
+    expect(textOf(await call('create_invoice', { amount: '5', currency: 'OTHERCOIN' }))).toBe('currency_not_supported: OTHERCOIN is not supported; use one of USD, EUR, JPY, COINS. The merchant can add a currency with its own rate in the Stablevoy dashboard.');
   });
 
   it('refuses a price given both ways, half given, in an unknown currency or with too many decimals, before creating anything', async () => {
-    const currencies = () => ({ status: 200, body: example('GET', '/v1/currencies', 200) });
-    const { call, fakes } = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/currencies': currencies }) }]);
+    const { call, fakes } = await serverWith([{ routes: storeRoutes('Main', STORE, { [CURRENCIES]: currencies }) }]);
     expect(textOf(await call('create_invoice', { amountUsd: '5', amount: '5', currency: 'EUR' }))).toBe('invalid_price: give amountUsd, or amount with currency, not both.');
     expect(textOf(await call('create_invoice', {}))).toBe('invalid_price: give amountUsd, or amount with currency.');
     expect(textOf(await call('create_invoice', { amount: '5' }))).toBe('invalid_price: give amountUsd, or amount with currency.');
-    expect(textOf(await call('create_invoice', { amount: '5', currency: 'XYZ' }))).toBe('currency_not_supported: XYZ is not supported; use one of USD, EUR, JPY.');
-    expect(textOf(await call('create_invoice', { amount: '1.5', currency: 'JPY' }))).toBe('invalid_amount: amount must be a positive amount in JPY with at most 0 decimals.');
+    expect(textOf(await call('create_invoice', { amount: '5', currency: 'XYZ' }))).toBe('currency_not_supported: XYZ is not supported; use one of USD, EUR, JPY, COINS. The merchant can add a currency with its own rate in the Stablevoy dashboard.');
+    expect(textOf(await call('create_invoice', { amount: '1.5', currency: 'JPY' }))).toBe('invalid_amount: amount must be a positive amount in JPY with at most 0 decimals and 15 digits in all.');
     expect(textOf(await call('create_invoice', { amount: '0', currency: 'EUR' }))).toContain('invalid_amount');
     expect(fakes[0]?.sent.filter((s) => s.key === 'POST /v1/invoices')).toHaveLength(0);
   });
 
   it('passes a missing exchange rate with what to do', async () => {
-    const currencies = () => ({ status: 200, body: example('GET', '/v1/currencies', 200) });
     const refused = () => ({ status: 503, body: problem(503, 'exchange_rate_unavailable', 'No exchange rate for EUR') });
-    const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/currencies': currencies, 'POST /v1/invoices': refused }) }]);
+    const { call } = await serverWith([{ routes: storeRoutes('Main', STORE, { [CURRENCIES]: currencies, 'POST /v1/invoices': refused }) }]);
     expect(textOf(await call('create_invoice', { amount: '5', currency: 'EUR' }))).toBe('exchange_rate_unavailable: No exchange rate for EUR There is no fresh exchange rate for that currency right now. Try again later, give the price as amountUsd, or ask the merchant to set the store rate in the Stablevoy dashboard.');
   });
 
@@ -284,16 +300,67 @@ describe('more answers', () => {
     const limited = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/store': () => ({ status: 200, body: { ...example('GET', '/v1/store', 200), id: 's1', name: 'Main', minInvoiceUsdCents: 1000, maxInvoiceUsdCents: 50_000 } }) }) }]);
     expect((await limited.call('get_store')).structuredContent).toMatchObject({ storeLimitsUsd: { min: '10.00', max: '500.00' } });
 
+    const networks = () => ({ status: 200, body: example('GET', '/v1/networks', 200) });
     const invoice = example('GET', '/v1/invoices/{invoiceId}', 200);
     const payment = { id: 'p1', network: 'base', amountDueUsdCents: 1999, token: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', amount: '19990000', txHash: '0x' + 'ab'.repeat(32), status: 'confirmed', screeningStatus: 'clear', detectedAt: '2026-11-05T10:00:00.000Z' };
-    const paid = await serverWith([{ routes: { [`GET /v1/invoices/${INVOICE}`]: () => ({ status: 200, body: { ...invoice, id: INVOICE, payments: [payment] } }), ...storeRoutes('Main', 's1') } }]);
-    expect((await paid.call('get_invoice', { invoiceId: INVOICE })).structuredContent).toMatchObject({ payments: [{ network: 'base', amount: '19990000', status: 'confirmed', detectedAt: '2026-11-05T10:00:00.000Z' }] });
+    const paid = await serverWith([{ routes: { [`GET /v1/invoices/${INVOICE}`]: () => ({ status: 200, body: { ...invoice, id: INVOICE, payments: [payment] } }), 'GET /v1/networks': networks, ...storeRoutes('Main', 's1') } }]);
+    expect((await paid.call('get_invoice', { invoiceId: INVOICE })).structuredContent).toMatchObject({ payments: [{ network: 'base', token: 'USDC', tokenAddress: payment.token, amount: '19.99', txHash: payment.txHash, status: 'confirmed', detectedAt: '2026-11-05T10:00:00.000Z' }] });
 
     const page = example('GET', '/v1/invoices', 200);
     const one = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/invoices': () => ({ status: 200, body: { items: [(page['items'] as unknown[])[0]], nextCursor: null } }) }) }]);
     expect(textOf(await one.call('list_invoices'))).toBe(`1 invoice.\n${textOf(await one.call('list_invoices')).split('\n').slice(1).join('\n')}`);
     const failing = await serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/invoices': () => ({ status: 400, body: problem(400, 'invalid_invoice_filter', 'Bad filter') }) }) }]);
     expect(textOf(await failing.call('list_invoices', { status: 'nope' }))).toBe('invalid_invoice_filter: Bad filter Check the filters: status and source from the tool description, days as YYYY-MM-DD with createdFrom not after createdTo. summarize_payments covers at most 92 days per call; split a year into four quarters.');
+  });
+});
+
+describe('invoice answers', () => {
+  const invoice = example('GET', '/v1/invoices/{invoiceId}', 200);
+  const [base] = example('GET', '/v1/networks', 200) as unknown as [Record<string, unknown>];
+  const EVM_TOKEN = `0x${'aB'.repeat(20)}`;
+  const TRON_TOKEN = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+  const networks = () => ({
+    status: 200,
+    body: [
+      { ...base, key: 'base', family: 'evm', tokens: [{ symbol: 'USDC', address: EVM_TOKEN, decimals: 6 }] },
+      { ...base, key: 'bsc', family: 'evm', tokens: [{ symbol: 'USDT', address: EVM_TOKEN, decimals: 18 }] },
+      { ...base, key: 'tron', family: 'tron', tokens: [{ symbol: 'USDT', address: TRON_TOKEN, decimals: 6 }] },
+    ],
+  });
+  const paymentOn = (network: string, token: string, amount: string) => ({ id: 'p1', network, amountDueUsdCents: 1999, token, amount, txHash: `0x${'ab'.repeat(32)}`, status: 'confirmed', screeningStatus: 'clear', detectedAt: '2026-11-05T10:00:00.000Z' });
+  const listOf = (items: unknown[]) => serverWith([{ routes: storeRoutes('Main', 's1', { 'GET /v1/invoices': () => ({ status: 200, body: { items, nextCursor: null } }), 'GET /v1/networks': networks }), known: { id: 's1', name: 'Main' } }]);
+  const invoicesOf = (result: Awaited<ReturnType<Awaited<ReturnType<typeof serverWith>>['call']>>) => (result.structuredContent as { pages: { invoices: Record<string, unknown>[] }[] }).pages[0]?.invoices ?? [];
+
+  it('give each payment as a decimal of its token, 6 or 18 decimals, and read the networks once for a page', async () => {
+    const { call, fakes } = await listOf([
+      { ...invoice, status: 'paid', payments: [paymentOn('base', EVM_TOKEN.toLowerCase(), '19990000'), paymentOn('bsc', EVM_TOKEN, '19990000000000000000')] },
+      { ...invoice, status: 'paid', payments: [paymentOn('tron', TRON_TOKEN, '5000001')] },
+    ]);
+    const [first, second] = invoicesOf(await call('list_invoices'));
+    expect(first?.['payments']).toMatchObject([{ network: 'base', token: 'USDC', amount: '19.99' }, { network: 'bsc', token: 'USDT', tokenAddress: EVM_TOKEN, amount: '19.99' }]);
+    expect(second?.['payments']).toMatchObject([{ network: 'tron', token: 'USDT', amount: '5.000001' }]);
+    expect(JSON.stringify([first, second])).not.toContain('amountBaseUnits');
+    expect(fakes[0]?.sent.filter((s) => s.key === 'GET /v1/networks')).toHaveLength(1);
+  });
+
+  it('show a token or network missing from the list as unknown with its raw amount, never a guess', async () => {
+    const { call } = await listOf([{ ...invoice, status: 'paid', payments: [paymentOn('base', `0x${'11'.repeat(20)}`, '7'), paymentOn('gone', EVM_TOKEN, '8'), paymentOn('tron', TRON_TOKEN.toLowerCase(), '9')] }]);
+    const [only] = invoicesOf(await call('list_invoices'));
+    expect(only?.['payments']).toMatchObject([{ token: null, amount: null, amountBaseUnits: '7' }, { token: null, amount: null, amountBaseUnits: '8' }, { token: null, amount: null, amountBaseUnits: '9' }]);
+  });
+
+  it('carry the payment link only while the invoice waits for payment, without asking for the networks', async () => {
+    const statuses = Object.values(InvoiceStatus);
+    const { call, fakes } = await listOf(statuses.map((status) => ({ ...invoice, id: INVOICE, status, payments: [] })));
+    const links = invoicesOf(await call('list_invoices')).map((i) => [i['status'], i['checkoutUrl']]);
+    expect(links).toEqual(statuses.map((status) => [status, status === 'awaiting_payment' ? `https://stablevoy.com/pay/?i=${INVOICE}` : null]));
+    expect(fakes[0]?.sent.map((s) => s.key)).toEqual(['GET /v1/invoices']);
+  });
+
+  it('are an error when the networks cannot be read, never raw amounts', async () => {
+    const { call } = await serverWith([{ routes: storeRoutes('Main', 's1', { [`GET /v1/invoices/${INVOICE}`]: () => ({ status: 200, body: { ...invoice, id: INVOICE, payments: [paymentOn('base', EVM_TOKEN, '1')] } }), 'GET /v1/networks': () => ({ status: 400, body: problem(400, 'bad_request', 'No') }) }) }]);
+    const failed = await call('get_invoice', { invoiceId: INVOICE });
+    expect([failed.isError, textOf(failed)]).toEqual([true, 'bad_request: No']);
   });
 });
 
@@ -642,6 +709,9 @@ describe('refunds (spec SPEC-release-refunds-csv-integrations 3.4)', () => {
     expect(sent?.headers['idempotency-key']).toBe(idempotencyKeyOf('s1', `refund ${PAID} 12.50 EUR`, 'order-1001-refund-1'));
     expect(textOf(result)).toContain(`Send the buyer this link to give the wallet: ${String(created['refundUrl'])}`);
     expect(result.structuredContent).toMatchObject({ store: 'Main', id: REFUND, status: 'awaiting_address', refundUrl: created['refundUrl'] });
+    await call('create_refund', { invoiceId: PAID, amount: '500', currency: 'coins' });
+    expect(fakes[0]?.sent.at(-1)?.body).toEqual({ amount: '500', currency: 'COINS' });
+    expect((await call('create_refund', { invoiceId: PAID, amount: '5', currency: '1X' })).isError).toBe(true);
     await call('create_refund', { invoiceId: PAID });
     expect(fakes[0]?.sent.at(-1)?.body).toEqual({});
     expect(fakes[0]?.sent.at(-1)?.headers['idempotency-key']).toBeUndefined();

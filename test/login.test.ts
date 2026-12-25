@@ -14,6 +14,7 @@ import { LoopbackListener } from '../src/login/LoopbackListener.js';
 import { pkcePair, randomState } from '../src/login/Pkce.js';
 import { StoresCommand } from '../src/login/StoresCommand.js';
 import { problem } from './support/FakeApi.js';
+import { liveKey } from './support/keys.js';
 
 const CONNECT = 'https://stablevoy.com/app/connect-app/';
 const DONE = 'https://stablevoy.com/app/connect-app/done/';
@@ -72,7 +73,7 @@ describe('npx stablevoy-mcp login (spec SPEC-mcp-server 10.2)', () => {
       const answer = await visit(goodCallback(link));
       landed.push({ ...answer, saved: (await credentials.read('default')) !== null });
     });
-    const code = await login(exchangeWith([{ id: 's1', name: 'Main', apiKey: 'sk_live_a' }, { id: 's2', name: 'Second', apiKey: 'sk_live_b' }], seen), follow).run('default', 'work laptop');
+    const code = await login(exchangeWith([{ id: 's1', name: 'Main', apiKey: liveKey('a') }, { id: 's2', name: 'Second', apiKey: liveKey('b') }], seen), follow).run('default', 'work laptop');
     expect(code).toBe(0);
     // The browser is sent to the result page only once the keys are saved (spec SPEC-mcp-login-done-page 2.2).
     await expect.poll(() => landed).toEqual([{ status: 302, location: `${DONE}?result=connected`, saved: true }]);
@@ -81,26 +82,48 @@ describe('npx stablevoy-mcp login (spec SPEC-mcp-server 10.2)', () => {
     expect(link.searchParams.get('return')).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
     expect([link.searchParams.get('code_challenge_method'), link.searchParams.get('label'), link.searchParams.get('stores')]).toEqual(['S256', 'work laptop', null]);
     expect(seen).toEqual([{ code: 'k'.repeat(43), codeVerifier: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) as unknown }]);
-    expect(await credentials.read('default')).toEqual({ label: 'work laptop', keys: [{ storeId: 's1', storeName: 'Main', apiKey: 'sk_live_a' }, { storeId: 's2', storeName: 'Second', apiKey: 'sk_live_b' }] });
+    expect(await credentials.read('default')).toEqual({ label: 'work laptop', keys: [{ storeId: 's1', storeName: 'Main', apiKey: liveKey('a') }, { storeId: 's2', storeName: 'Second', apiKey: liveKey('b') }] });
     expect(lines.at(-1)).toBe('Connected "Main", "Second" as "work laptop" (profile default).');
-    expect(lines.join('\n')).not.toContain('sk_live_a');
+    expect(lines.join('\n')).not.toContain(liveKey('a'));
   });
 
   it('a later login ticks the stores it holds, then revokes every old key once the new ones are saved', async () => {
-    await credentials.write('default', { label: 'old', keys: [{ storeId: 's1', storeName: 'Main', apiKey: 'sk_live_old1' }, { storeId: 's3', storeName: 'Third', apiKey: 'sk_live_old3' }] });
+    await credentials.write('default', { label: 'old', keys: [{ storeId: 's1', storeName: 'Main', apiKey: liveKey('old1') }, { storeId: 's3', storeName: 'Third', apiKey: liveKey('old3') }] });
     const opened: URL[] = [];
-    expect(await login(exchangeWith([{ id: 's1', name: 'Main', apiKey: 'sk_live_new1' }]), browser(opened)).run('default', 'laptop')).toBe(0);
+    expect(await login(exchangeWith([{ id: 's1', name: 'Main', apiKey: liveKey('new1') }]), browser(opened)).run('default', 'laptop')).toBe(0);
     expect(opened[0]?.searchParams.get('stores')).toBe('s1,s3');
-    expect(revoked).toEqual(['sk_live_old1', 'sk_live_old3']);
-    expect((await credentials.read('default'))?.keys.map((k) => k.apiKey)).toEqual(['sk_live_new1']);
+    expect(revoked).toEqual([liveKey('old1'), liveKey('old3')]);
+    expect((await credentials.read('default'))?.keys.map((k) => k.apiKey)).toEqual([liveKey('new1')]);
   });
 
   it('says loudly which old key it could not revoke, and keeps the new ones', async () => {
-    await credentials.write('default', { label: 'old', keys: [{ storeId: 's3', storeName: 'Third', apiKey: 'sk_live_old3xyz' }] });
+    await credentials.write('default', { label: 'old', keys: [{ storeId: 's3', storeName: 'Third', apiKey: liveKey('old3xyz') }] });
     const failing: KeyRevoker = () => Promise.reject(new TransportError('Cannot reach the Stablevoy API'));
-    expect(await login(exchangeWith([{ id: 's1', name: 'Main', apiKey: 'sk_live_new1' }]), browser([]), failing).run('default', 'laptop')).toBe(1);
-    expect(lines.at(-1)).toBe('Could not revoke the key sk_live_old3... of store "Third": TransportError: Cannot reach the Stablevoy API Revoke it on the store page of the Stablevoy dashboard.');
-    expect((await credentials.read('default'))?.keys.map((k) => k.apiKey)).toEqual(['sk_live_new1']);
+    expect(await login(exchangeWith([{ id: 's1', name: 'Main', apiKey: liveKey('new1') }]), browser([]), failing).run('default', 'laptop')).toBe(1);
+    expect(lines.at(-1)).toBe('Could not revoke the key svk_live_old3... of store "Third": TransportError: Cannot reach the Stablevoy API Revoke it on the store page of the Stablevoy dashboard.');
+    expect((await credentials.read('default'))?.keys.map((k) => k.apiKey)).toEqual([liveKey('new1')]);
+  });
+
+  it('revokes the new keys when they cannot be saved, and keeps the earlier login', async () => {
+    const earlier = { label: 'old', keys: [{ storeId: 's3', storeName: 'Third', apiKey: liveKey('old3') }] };
+    await credentials.write('default', earlier);
+    const landed: (string | null)[] = [];
+    const follow = browser([], async (link) => void landed.push((await visit(goodCallback(link))).location));
+    const full = Object.assign(new CredentialStore(path.dirname(credentials.fileOf('default'))), { write: () => Promise.reject(new Error('ENOSPC: no space left on device')) });
+    const command = new LoginCommand({ credentials: full, connect: exchangeWith([{ id: 's1', name: 'Main', apiKey: liveKey('new1') }, { id: 's2', name: 'Second', apiKey: liveKey('new2') }]), revoke, listen: () => LoopbackListener.start(DONE), openBrowser: follow, connectUrl: CONNECT, out, timeoutMs: 5000 });
+    await expect(command.run('default', 'laptop')).rejects.toThrow('ENOSPC');
+    expect(revoked).toEqual([liveKey('new1'), liveKey('new2')]);
+    expect(lines.at(-1)).toBe('The new keys could not be saved, so they are being revoked.');
+    await expect.poll(() => landed).toEqual([`${DONE}?result=failed`]);
+    expect(await credentials.read('default')).toEqual(earlier);
+  });
+
+  it('never saves a key it could not read back, and names by its prefix the one it could not revoke', async () => {
+    const failing: KeyRevoker = () => Promise.reject(new TransportError('Cannot reach the Stablevoy API'));
+    await expect(login(exchangeWith([{ id: 's1', name: 'Main', apiKey: 'sk_live_abcd secret' }]), browser([]), failing).run('default', 'laptop')).rejects.toThrow('The key of store "Main" has a format this version does not know, so nothing was saved. Update stablevoy-mcp and try again.');
+    expect(await credentials.read('default')).toBeNull();
+    expect(lines.at(-1)).toContain('Could not revoke the key sk_live_abcd... of store "Main"');
+    expect(lines.join('\n')).not.toContain('secret');
   });
 
   it('sends the browser to "failed" when the code cannot be exchanged, and saves nothing', async () => {
@@ -119,7 +142,7 @@ describe('npx stablevoy-mcp login (spec SPEC-mcp-server 10.2)', () => {
       const back = link.searchParams.get('return') ?? '';
       answers.push(await visit(`${back}?stablevoy_code=x&state=forged`), await visit(goodCallback(link)));
     });
-    expect(await login(exchangeWith([{ id: 's1', name: 'Main', apiKey: 'sk_live_a' }]), follow).run('default', 'laptop')).toBe(0);
+    expect(await login(exchangeWith([{ id: 's1', name: 'Main', apiKey: liveKey('a') }]), follow).run('default', 'laptop')).toBe(0);
     await expect.poll(() => answers).toEqual([
       { status: 302, location: `${DONE}?result=mismatch` },
       { status: 302, location: `${DONE}?result=connected` },
@@ -168,8 +191,8 @@ describe('logout and stores', () => {
   let revoked: string[];
   const out = (line: string) => void lines.push(line);
   const keys = [
-    { storeId: 's1', storeName: 'Main', apiKey: 'sk_live_a' },
-    { storeId: 's2', storeName: 'Second', apiKey: 'sk_live_b' },
+    { storeId: 's1', storeName: 'Main', apiKey: liveKey('a') },
+    { storeId: 's2', storeName: 'Second', apiKey: liveKey('b') },
   ];
 
   beforeEach(async () => {
@@ -187,9 +210,9 @@ describe('logout and stores', () => {
     expect(lines).toEqual(['Profile default holds no keys.']);
     await credentials.write('default', { label: 'laptop', keys });
     expect(await new LogoutCommand({ credentials, revoke, out }).run('default')).toBe(0);
-    expect([revoked, await credentials.read('default')]).toEqual([['sk_live_a', 'sk_live_b'], null]);
+    expect([revoked, await credentials.read('default')]).toEqual([[liveKey('a'), liveKey('b')], null]);
     await credentials.write('default', { label: 'laptop', keys });
-    const half: KeyRevoker = (key) => (key === 'sk_live_b' ? Promise.reject(new TransportError('down')) : Promise.resolve());
+    const half: KeyRevoker = (key) => (key === liveKey('b') ? Promise.reject(new TransportError('down')) : Promise.resolve());
     expect(await new LogoutCommand({ credentials, revoke: half, out }).run('default')).toBe(1);
     expect((await credentials.read('default'))?.keys.map((k) => k.storeId)).toEqual(['s2']);
   });
@@ -204,18 +227,18 @@ describe('logout and stores', () => {
     expect(lines.pop()).toBe('Profile default holds no keys. Run npx stablevoy-mcp login.');
     await credentials.write('default', { label: 'laptop', keys });
     await stores.list('default');
-    expect(lines.splice(0)).toEqual(['Profile default ("laptop"):', '  "Main"  s1  sk_live_a...', '  "Second"  s2  sk_live_b...']);
+    expect(lines.splice(0)).toEqual(['Profile default ("laptop"):', '  "Main"  s1  svk_live_axxx...', '  "Second"  s2  svk_live_bxxx...']);
     expect(await stores.remove('default', 'Nope')).toBe(1);
     expect(lines.pop()).toBe('Profile default has no store "Nope". See npx stablevoy-mcp stores.');
     expect(await stores.remove('default', 'Main')).toBe(0);
-    expect([revoked, (await credentials.read('default'))?.keys.map((k) => k.storeId)]).toEqual([['sk_live_a'], ['s2']]);
+    expect([revoked, (await credentials.read('default'))?.keys.map((k) => k.storeId)]).toEqual([[liveKey('a')], ['s2']]);
     expect(await stores.remove('default', 's2')).toBe(0);
     expect(await credentials.read('default')).toBeNull();
     expect(await stores.remove('default', 's2')).toBe(1);
   });
 
   it('stores remove asks for the id when two stores share a name, and keeps a key it could not revoke', async () => {
-    await credentials.write('default', { label: 'laptop', keys: [{ storeId: 's1', storeName: 'Shop', apiKey: 'sk_live_a' }, { storeId: 's2', storeName: 'Shop', apiKey: 'sk_live_b' }] });
+    await credentials.write('default', { label: 'laptop', keys: [{ storeId: 's1', storeName: 'Shop', apiKey: liveKey('a') }, { storeId: 's2', storeName: 'Shop', apiKey: liveKey('b') }] });
     const failing: KeyRevoker = () => Promise.reject(new TransportError('down'));
     const stores = new StoresCommand({ credentials, revoke: failing, out });
     expect(await stores.remove('default', 'Shop')).toBe(1);
@@ -259,9 +282,9 @@ describe('login helpers', () => {
         seen.push({ url, method: init?.method, auth: new Headers(init?.headers).get('authorization') });
         return Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
       }) as typeof fetch;
-    await sdkKeyRevoker({ fetch: fetchWith(204) })('sk_live_a');
-    expect(seen[0]).toEqual({ url: 'https://api.stablevoy.com/v1/store/api-keys/current', method: 'DELETE', auth: 'Bearer sk_live_a' });
-    await sdkKeyRevoker({ fetch: fetchWith(401, problem(401, 'authentication_failed', 'Invalid API key')) })('sk_live_b');
-    await expect(sdkKeyRevoker({ fetch: fetchWith(400, problem(400, 'bad_request', 'No')), sleep: () => Promise.resolve() })('sk_live_c')).rejects.toMatchObject({ code: 'bad_request' });
+    await sdkKeyRevoker({ fetch: fetchWith(204) })(liveKey('a'));
+    expect(seen[0]).toEqual({ url: 'https://api.stablevoy.com/v1/store/api-keys/current', method: 'DELETE', auth: `Bearer ${liveKey('a')}` });
+    await sdkKeyRevoker({ fetch: fetchWith(401, problem(401, 'authentication_failed', 'Invalid API key')) })(liveKey('b'));
+    await expect(sdkKeyRevoker({ fetch: fetchWith(400, problem(400, 'bad_request', 'No')), sleep: () => Promise.resolve() })(liveKey('c'))).rejects.toMatchObject({ code: 'bad_request' });
   });
 });

@@ -4,23 +4,25 @@ import { NOT_SIGNED_IN_ERROR } from '../src/server/SignInNotice.js';
 import { toolsFor } from '../src/server/toolsFor.js';
 import { DocsResources } from '../src/resources/DocsResources.js';
 import { argText } from '../src/prompts/PromptText.js';
+import { InvoicePresenter } from '../src/tools/InvoicePresenter.js';
 import { StoreClient } from '../src/stores/StoreClient.js';
 import { StoreClients } from '../src/stores/StoreClients.js';
 import { SignedOutStores } from '../src/stores/SignedOutStores.js';
 import { NotSignedInError } from '../src/stores/NotSignedInError.js';
-import { fakeStablevoy } from './support/FakeApi.js';
+import { fakeStablevoy, type Routes } from './support/FakeApi.js';
 import { defaultFiles, fakeDocs, LLMS_TXT, SITE } from './support/FakeSite.js';
 import { connectClient, partsWith, textOf } from './support/McpHarness.js';
+import { example } from './support/openApi.js';
 
-async function keyed(readOnly = false) {
-  const { api, sent } = fakeStablevoy({});
+async function keyed(readOnly = false, routes: Routes = {}) {
+  const { api, sent } = fakeStablevoy(routes);
   const stores = new StoreClients([new StoreClient(api, { id: 's1', name: 'Main' })]);
-  const { client, call } = await connectClient(createServer('stablevoy-mcp', '0.4.0', partsWith(toolsFor(stores, readOnly, fakeDocs().docs), true), true));
+  const { client, call } = await connectClient(createServer('stablevoy-mcp', '0.4.0', partsWith(toolsFor(stores, readOnly, fakeDocs().docs, new InvoicePresenter(SITE)), true), true));
   return { client, call, sent };
 }
 
 async function keyless(readOnly = false, docs = fakeDocs().docs) {
-  return connectClient(createServer('stablevoy-mcp', '0.4.0', partsWith(toolsFor(null, readOnly, docs), false, docs), false));
+  return connectClient(createServer('stablevoy-mcp', '0.4.0', partsWith(toolsFor(null, readOnly, docs, new InvoicePresenter(SITE)), false, docs), false));
 }
 
 const promptText = async (client: Awaited<ReturnType<typeof keyed>>['client'], name: string, args: Record<string, string> = {}) => {
@@ -113,6 +115,36 @@ describe('prompts (spec SPEC-mcp-prompts-resources 5)', () => {
       expect(await promptText(client, name, args), name).toContain('do not create or cancel anything');
     }
     expect(sent).toEqual([]);
+  });
+
+  it('asks only for fields the tools it names take or return', async () => {
+    const ID = '7c3360b5-e8cc-4775-8a13-7324d4f1296e';
+    const payment = { id: 'p1', network: 'base', amountDueUsdCents: 1999, token: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', amount: '19990000', txHash: `0x${'ab'.repeat(32)}`, status: 'confirmed', screeningStatus: 'clear', detectedAt: '2026-11-05T10:00:00.000Z' };
+    const invoice = { ...example('GET', '/v1/invoices/{invoiceId}', 200), id: ID, payments: [payment] };
+    const ok = (body: unknown) => () => ({ status: 200, body });
+    const { client, call } = await keyed(false, {
+      'GET /v1/invoices': ok({ items: [invoice], nextCursor: null }),
+      [`GET /v1/invoices/${ID}`]: ok(invoice),
+      'GET /v1/networks': ok(example('GET', '/v1/networks', 200)),
+      'GET /v1/invoices/summary': ok(example('GET', '/v1/invoices/summary', 200)),
+      'GET /v1/unmatched-transfers': ok(example('GET', '/v1/unmatched-transfers', 200)),
+    });
+    const tools = (await client.listTools()).tools;
+    const argsOf: Record<string, Record<string, unknown>> = { get_invoice: { invoiceId: ID }, summarize_payments: { period: 'last_7_days' } };
+    for (const [name, args] of [['payments_summary', { period: 'last_7_days' }], ['unpaid_invoices', {}], ['client_payments', { reference: 'x' }], ['review_unmatched_transfers', {}]] as const) {
+      const text = await promptText(client, name, args);
+      const named = tools.filter((tool) => text.includes(tool.name));
+      let known = '';
+      for (const tool of named) {
+        const answer = await call(tool.name, argsOf[tool.name] ?? {});
+        expect(answer.isError, `${name} ${tool.name} ${textOf(answer)}`).toBeUndefined();
+        known += JSON.stringify([tool.inputSchema.properties, answer.structuredContent]);
+      }
+      const fields = text.match(/\b[a-z]+(?:[A-Z][a-z]+)+\b/g) ?? [];
+      expect(fields.length, name).toBeGreaterThan(0);
+      for (const field of fields) expect(known, `${name}: ${field}`).toContain(`"${field}":`);
+      expect(text, name).not.toContain('explorer');
+    }
   });
 
   it('refuses an argument outside the allowed values, and a missing required one, never guessing', async () => {

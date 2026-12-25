@@ -1,6 +1,7 @@
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { McpConfigError } from '../config/McpConfigError.js';
+import { checkStoreApiKey } from './StoreApiKey.js';
 import type { ProfileCredentials, StoredKey } from './StoredKey.js';
 
 const FORMAT = 1;
@@ -27,7 +28,10 @@ export class CredentialStore {
     return CredentialStore.parse(raw, this.fileOf(profile));
   }
 
+  /** A key read() would refuse is refused here, before the file is touched. */
   async write(profile: string, credentials: ProfileCredentials): Promise<void> {
+    const unknown = credentials.keys.find((key) => checkStoreApiKey(key.apiKey) !== 'ok');
+    if (unknown !== undefined) throw new McpConfigError(`The key of store "${unknown.storeName}" has a format this version does not know, so nothing was saved. Update stablevoy-mcp and try again.`);
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
     const file = this.fileOf(profile);
     const temporary = `${file}.${process.pid}.tmp`;
@@ -41,7 +45,7 @@ export class CredentialStore {
   }
 
   private static parse(raw: string, file: string): ProfileCredentials {
-    const broken = new McpConfigError(`${file} is not a stablevoy-mcp credentials file. Delete it and run npx stablevoy-mcp login again.`);
+    const broken = new McpConfigError(`${file} is not a stablevoy-mcp credentials file. Delete it and run npx stablevoy-mcp login again. The keys of a deleted file stay active: revoke them on the store page of the Stablevoy dashboard.`);
     let data: unknown;
     try {
       data = JSON.parse(raw);
@@ -54,7 +58,7 @@ export class CredentialStore {
     const parsed: StoredKey[] = [];
     for (const key of keys as unknown[]) {
       const { storeId, storeName, apiKey } = (typeof key === 'object' && key !== null ? key : {}) as Record<string, unknown>;
-      if (typeof storeId !== 'string' || typeof storeName !== 'string' || typeof apiKey !== 'string' || !apiKey.startsWith('sk_')) throw broken;
+      if (typeof storeId !== 'string' || typeof storeName !== 'string' || typeof apiKey !== 'string' || checkStoreApiKey(apiKey) !== 'ok') throw broken;
       parsed.push({ storeId, storeName, apiKey });
     }
     return { label, keys: parsed };

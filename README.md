@@ -54,7 +54,7 @@ Create a key on the store page of the dashboard and pass it instead:
 ```json
 {
   "mcpServers": {
-    "stablevoy": { "command": "npx", "args": ["-y", "stablevoy-mcp"], "env": { "STABLEVOY_API_KEY": "sk_live_..." } }
+    "stablevoy": { "command": "npx", "args": ["-y", "stablevoy-mcp"], "env": { "STABLEVOY_API_KEY": "svk_live_..." } }
   }
 }
 ```
@@ -81,9 +81,9 @@ Adding a store always goes through the browser, since it needs your wallet. The 
 | --- | --- |
 | list_stores | The connected stores, whether each can take payments and its EVM payout status. |
 | get_store | A store's settings: networks, payout addresses, the EVM payout status, invoice limits, fee, the underpayment tolerance (how much less than the amount due new EVM invoices accept), website, return and webhook URLs, and the state of the webhook endpoint (active, failing or paused). Read only. |
-| create_invoice | An invoice for an amount in dollars ("19.99"), or in one of 30 shop currencies (amount "49.99" with currency "EUR", turned into dollars once at creation), with an optional reference, return URL and payment window (expiresInMinutes, 15 to 10080; the store default when left out); returns the payment link, which you send to the buyer yourself. The same price and reference return the same invoice instead of a second one. |
+| create_invoice | An invoice for an amount in dollars ("19.99"), or in a shop currency (amount "49.99" with currency "EUR", turned into dollars once at creation), including a currency the store added itself with its own rate (such as COINS), with an optional reference, return URL and payment window (expiresInMinutes, 15 to 10080; the store default when left out); returns the payment link, which you send to the buyer yourself. The same price and reference return the same invoice instead of a second one. |
 | cancel_invoice | Cancels an invoice no payment has been seen for, so the buyer is told not to pay it. Money that still arrives later marks it paid_late. |
-| get_invoice | An invoice by id, with the payments received, where it came from (for a subscription period, the subscription and period) and the shortfall a paid invoice was accepted with under the underpayment tolerance. |
+| get_invoice | An invoice by id, with the payment link while it waits for payment, the payments received (network, token, amount and transaction hash), where it came from (for a subscription period, the subscription and period) and the shortfall a paid invoice was accepted with under the underpayment tolerance. |
 | list_invoices | Invoices newest first, filtered by status, source (subscription for the invoices of billing periods), search and the days they were created. |
 | summarize_payments | Totals for a period (last_7_days, last_30_days, this_month, last_month, last_3_months, or your own days, at most 92 per call): invoices per status, the amount invoiced, the money received per network and token, and how many paid invoices were accepted below their amount under the underpayment tolerance and by how much. With several stores, each store and the total. |
 | get_checkout_funnel | Where buyers stop on the payment page for a period (the same periods and days as summarize_payments): how many invoices were opened on the page or in the widget, had a wallet started, a transaction sent or a transaction failed on the network, saw a payment and were paid. Counts of invoices, nothing about the buyer. With several stores, each store and the total. |
@@ -129,7 +129,7 @@ The public Stablevoy documentation as read-only resources, no key needed: every 
 | STABLEVOY_MCP_PROFILE | Which login profile to use, `default` by default. |
 | STABLEVOY_MCP_READ_ONLY | `true` leaves create_invoice, cancel_invoice, create_refund, reissue_refund_link and cancel_refund out. |
 | STABLEVOY_API_URL | The API, `https://api.stablevoy.com` by default. |
-| STABLEVOY_SITE_URL | The site the documentation tools read, `https://stablevoy.com` by default. |
+| STABLEVOY_SITE_URL | The site the documentation tools read and the payment links open, `https://stablevoy.com` by default. Set it together with STABLEVOY_API_URL. |
 
 The documentation tools and resources keep each page in memory for an hour, wait at most 10 seconds for an answer and read at most 1 MB per page.
 

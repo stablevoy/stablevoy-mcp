@@ -14,6 +14,7 @@ import type { DocsResources } from '../resources/DocsResources.js';
 import { toolsFor } from '../server/toolsFor.js';
 import { StoreClient } from '../stores/StoreClient.js';
 import { StoreClients } from '../stores/StoreClients.js';
+import type { InvoicePresenter } from '../tools/InvoicePresenter.js';
 import { parseArguments, USAGE } from './Arguments.js';
 
 export const SERVER_NAME = 'stablevoy-mcp';
@@ -31,6 +32,8 @@ export interface CliDeps {
   readonly docs: DocsLibrary;
   /** The same documentation as MCP resources. */
   readonly docsResources: DocsResources;
+  /** Turns invoices into tool answers. */
+  readonly invoices: InvoicePresenter;
   /** An SDK client for one store key. */
   readonly sdkFor: (apiKey: string) => Stablevoy;
   /** Connects the server to its transport (stdio in production) and resolves when it is running. */
@@ -61,7 +64,7 @@ export class Cli {
         case 'serve': {
           const stores = await this.storeClients();
           const signedIn = stores !== null;
-          const parts = { tools: toolsFor(stores, this.deps.config.readOnly, this.deps.docs), prompts: promptsFor(signedIn), docs: this.deps.docsResources };
+          const parts = { tools: toolsFor(stores, this.deps.config.readOnly, this.deps.docs, this.deps.invoices), prompts: promptsFor(signedIn), docs: this.deps.docsResources };
           await this.deps.serve(createServer(SERVER_NAME, this.deps.version, parts, signedIn));
           return 0;
         }

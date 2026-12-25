@@ -3,13 +3,17 @@ export function centsOf(amountUsd: string): number | null {
   return minorUnitsOf(amountUsd, 2);
 }
 
-/** "49.99" with exponent 2 to 4999, "1500" with exponent 0 to 1500, exactly. Null for anything else, more decimals included. */
+/** The most digits an amount has in its smallest unit: the API takes up to 10^15, and a number holds these exactly. */
+export const MAX_AMOUNT_DIGITS = 15;
+
+/** "49.99" with exponent 2 to 4999, "1500" with exponent 0 to 1500, exactly. Null for anything else, more decimals or digits included. */
 export function minorUnitsOf(amount: string, exponent: number): number | null {
-  const match = /^(\d{1,9})(?:\.(\d+))?$/.exec(amount.trim());
+  const match = /^(\d{1,15})(?:\.(\d+))?$/.exec(amount.trim());
   if (match === null) return null;
   const [, whole = '0', fraction = ''] = match;
   if (fraction.length > exponent) return null;
-  return Number(whole) * 10 ** exponent + Number(fraction.padEnd(exponent, '0') || '0');
+  const units = BigInt(`${whole}${fraction.padEnd(exponent, '0')}`);
+  return units.toString().length > MAX_AMOUNT_DIGITS ? null : Number(units);
 }
 
 /** 4999 with exponent 2 to "49.99", 1500 with exponent 0 to "1500". */

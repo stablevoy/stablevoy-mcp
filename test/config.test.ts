@@ -1,23 +1,11 @@
-import { crc32 } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { configFrom } from '../src/config/Config.js';
 import { profileName } from '../src/config/ProfileName.js';
 import { configDir } from '../src/credentials/ConfigDir.js';
 import { keyPrefix } from '../src/login/Output.js';
+import { liveKey } from './support/keys.js';
 
-/** A well-formed checksummed key (CRC-32 of prefix and random part, as the API builds it). */
-const SVK = 'svk_live_aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1' + checksum('svk_live_aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1');
-
-function checksum(text: string): string {
-  const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-  let n = crc32(text);
-  let out = '';
-  for (let i = 0; i < 6; i++) {
-    out = alphabet.charAt(n % 62) + out;
-    n = Math.floor(n / 62);
-  }
-  return out;
-}
+const SVK = liveKey('aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1');
 
 describe('configuration from the environment', () => {
   it('defaults to production, the default profile and writing tools', () => {

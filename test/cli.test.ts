@@ -13,11 +13,13 @@ import { LogoutCommand } from '../src/login/LogoutCommand.js';
 import { SERVER_INSTRUCTIONS } from '../src/server/ServerFactory.js';
 import { NOT_SIGNED_IN, NOT_SIGNED_IN_ERROR } from '../src/server/SignInNotice.js';
 import { DocsResources } from '../src/resources/DocsResources.js';
+import { InvoicePresenter } from '../src/tools/InvoicePresenter.js';
 import { fakeDocs } from './support/FakeSite.js';
 import { LoopbackListener } from '../src/login/LoopbackListener.js';
 import { StoresCommand } from '../src/login/StoresCommand.js';
 import { fakeStablevoy } from './support/FakeApi.js';
 import { connectClient, textOf } from './support/McpHarness.js';
+import { liveKey } from './support/keys.js';
 import { example } from './support/openApi.js';
 
 describe('command line', () => {
@@ -61,6 +63,7 @@ describe('the CLI', () => {
       login: Object.assign(login, { run: (profile: string, name: string) => Promise.resolve((calls.push(`login ${profile} ${name}`), 0)) }),
       logout: Object.assign(new LogoutCommand({ credentials, revoke, out }), { run: (profile: string) => Promise.resolve((calls.push(`logout ${profile}`), 0)) }),
       stores: Object.assign(stores, { list: (profile: string) => Promise.resolve((calls.push(`stores ${profile}`), 0)), remove: (profile: string, store: string) => Promise.resolve((calls.push(`remove ${profile} ${store}`), 0)) }),
+      invoices: new InvoicePresenter(config.siteUrl),
       sdkFor: (apiKey) => fakeStablevoy({ 'GET /v1/store': () => ({ status: 200, body: { ...example('GET', '/v1/store', 200), id: apiKey, name: `Store ${apiKey}` } }) }, apiKey).api,
       serve: (server) => {
         served.push(server);
@@ -109,11 +112,11 @@ describe('the CLI', () => {
     const single = await connectClient(served[0] as McpServer);
     expect((await single.call('list_stores')).structuredContent).toMatchObject({ stores: [{ name: 'Store sk_live_env' }] });
 
-    await credentials.write('default', { label: 'laptop', keys: [{ storeId: 's1', storeName: 'Main', apiKey: 'sk_live_1' }, { storeId: 's2', storeName: 'Second', apiKey: 'sk_live_2' }] });
+    await credentials.write('default', { label: 'laptop', keys: [{ storeId: 's1', storeName: 'Main', apiKey: liveKey('1') }, { storeId: 's2', storeName: 'Second', apiKey: liveKey('2') }] });
     expect(await new Cli(deps({ STABLEVOY_MCP_READ_ONLY: 'true' })).run([])).toBe(0);
     const several = await connectClient(served[1] as McpServer);
     expect((await several.client.listTools()).tools.map((t) => t.name)).not.toContain('create_invoice');
-    expect((await several.call('list_stores')).structuredContent).toMatchObject({ stores: [{ name: 'Store sk_live_1' }, { name: 'Store sk_live_2' }] });
+    expect((await several.call('list_stores')).structuredContent).toMatchObject({ stores: [{ name: `Store ${liveKey('1')}` }, { name: `Store ${liveKey('2')}` }] });
   });
 
   it('passes on a failure that is not a setup problem', async () => {

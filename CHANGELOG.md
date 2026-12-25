@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0
+
+- Fixed: after npx stablevoy-mcp login the server, stores, logout and a second login refused the credentials file, because it held keys of the current format (svk_live_...). The file saved by an earlier version is read as it is, no new login is needed. If you deleted that file, its keys are still active: revoke them on the store page of the Stablevoy dashboard.
+- Changed: payments in get_invoice, list_invoices, create_invoice and cancel_invoice give amount as a decimal of the token ("19.99") and token as its symbol, with the contract address in tokenAddress. Before, amount was in the smallest units of the token, which has 6 or 18 decimals depending on the network. A token the network list does not have keeps the raw number in amountBaseUnits, with token and amount null.
+- Invoices show checkoutUrl, the link to send the buyer, while they are awaiting_payment; it is null in every other status. The unpaid_invoices prompt lists it.
+- create_invoice and create_refund accept the currencies a store added itself, such as COINS. create_invoice takes the currency list of the store instead of the common one.
+- Amounts may have up to 15 digits counted in the smallest unit of the currency.
+- A login that cannot save its new keys revokes them at once; the earlier keys stay as they were.
+- The client_payments prompt no longer asks for an explorer link, which the API does not give for a payment.
+- Needs the stablevoy SDK 2.2.1. The bundled OpenAPI snapshot is refreshed.
+- Dev dependency updated: typescript-eslint 8.77.0. Not taken: typescript 7 (major).
+
 ## 0.13.0
 
 - get_checkout_trail shows on each step the reason a payment from the buyer's wallet failed (on wallet_failed), the network the buyer was paying on and how the wallet was connected (on wallet_failed and tx_failed). When the last step is a wallet error, the first line of the answer names its reason.

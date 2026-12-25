@@ -2,6 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { ApiError, AuthenticationError, RateLimitedError, StablevoyError } from 'stablevoy';
 import { NotSignedInError } from '../stores/NotSignedInError.js';
 import { StoreChoiceError } from '../stores/StoreChoiceError.js';
+import { ADD_CURRENCY_HINT } from './InvoicePrice.js';
 
 /** What the model should do about an API error code (spec SPEC-mcp-server 3.4), from the error catalog. */
 const HINTS: Readonly<Record<string, string>> = {
@@ -17,7 +18,7 @@ const HINTS: Readonly<Record<string, string>> = {
   invalid_invoice_lifetime: 'expiresInMinutes must be from 15 to 10080; leave it out for the store default.',
   open_invoice_limit_reached: 'The store has as many unpaid invoices as it may have open at once. Cancel the ones no longer needed with cancel_invoice (list_invoices with status awaiting_payment finds them) or let them expire, then try again.',
   invalid_invoice_filter: 'Check the filters: status and source from the tool description, days as YYYY-MM-DD with createdFrom not after createdTo. summarize_payments covers at most 92 days per call; split a year into four quarters.',
-  currency_not_supported: 'Use one of the currencies named in the message, or give the price as amountUsd.',
+  currency_not_supported: `Use one of the currencies named in the message, or give the price as amountUsd. ${ADD_CURRENCY_HINT}`,
   invalid_price: 'Give amountUsd, or amount with currency, not both.',
   exchange_rate_unavailable: 'There is no fresh exchange rate for that currency right now. Try again later, give the price as amountUsd, or ask the merchant to set the store rate in the Stablevoy dashboard.',
   refunds_unavailable_with_plugin: 'The store is connected to a shop plugin. A WooCommerce or Easy Digital Downloads store refunds from the order screen of the shop, a WHMCS store by hand from the payout wallet. Do not retry.',

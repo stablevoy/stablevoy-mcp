@@ -1,10 +1,11 @@
 import { Stablevoy } from 'stablevoy';
+import { liveKey } from './keys.js';
 
 export type Reply = { readonly status: number; readonly body?: unknown } | { readonly status: number; readonly text: string; readonly contentType: string } | Error;
 export type Routes = Record<string, (request: { body: unknown; url: URL }) => Reply>;
 
 /** A Stablevoy SDK client whose fetch answers from `routes`, keyed "METHOD /path". Records what was sent. */
-export function fakeStablevoy(routes: Routes, apiKey = 'sk_live_test'): { api: Stablevoy; sent: { key: string; url: URL; body: unknown; headers: Record<string, string> }[] } {
+export function fakeStablevoy(routes: Routes, apiKey = liveKey('test')): { api: Stablevoy; sent: { key: string; url: URL; body: unknown; headers: Record<string, string> }[] } {
   const sent: { key: string; url: URL; body: unknown; headers: Record<string, string> }[] = [];
   const fetchFn = ((input: string | URL, init?: RequestInit) => {
     const url = new URL(String(input));
