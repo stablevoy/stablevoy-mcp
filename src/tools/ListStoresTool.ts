@@ -1,6 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { canAcceptPayments } from 'stablevoy';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { ERRORS, lines, NEEDS_READ_KEY } from './DescriptionParts.js';
 import type { Tool } from './Tool.js';
 import { errorText } from './ToolError.js';
 import { toolResult } from './ToolResult.js';
@@ -9,8 +10,13 @@ import { toolResult } from './ToolResult.js';
 export class ListStoresTool implements Tool {
   readonly name = 'list_stores';
   readonly title = 'List connected stores';
-  readonly description =
-    'Lists every Stablevoy store this server has a key for, all at once with no paging (usually one to a few). Needs a store key (npx stablevoy-mcp login). Each entry has id, name, status, enabledNetworks, canAcceptPayments, evmPayoutStatus, the payout addresses the store uses, whether each is its own or the account one, and the account addresses. Payout addresses are read only here. They change in the dashboard. A store whose key no longer works shows its error instead. An archived store has its keys revoked, so it shows that error. Call it first to learn the names for the store argument of the other tools. For the full settings of one store use get_store. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Lists every Stablevoy store this server has a key for, all at once with no paging. ${NEEDS_READ_KEY}`,
+    'Call it first to learn the names for the store argument of the other tools. For the full settings of one store use get_store.',
+    'Each entry has id, name, status, enabledNetworks, canAcceptPayments, evmPayoutStatus, and the payout addresses: those the store uses, whether each is its own or the account one, and the account ones. They change only in the dashboard.',
+    'A store whose key no longer works, for example an archived one, shows its error instead.',
+    ERRORS,
+  );
   readonly input = {};
   readonly annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 

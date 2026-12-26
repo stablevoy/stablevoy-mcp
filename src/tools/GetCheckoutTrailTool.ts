@@ -3,6 +3,7 @@ import { NotFoundError, WalletConnection, WalletFailureReason, type CheckoutTrai
 import { z } from 'zod';
 import type { StoreClient } from '../stores/StoreClient.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { ANY_STORE, ERRORS, lines, NEEDS_READ_KEY } from './DescriptionParts.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
 import { toolError } from './ToolError.js';
@@ -12,8 +13,16 @@ import { toolResult } from './ToolResult.js';
 export class GetCheckoutTrailTool implements Tool {
   readonly name = 'get_checkout_trail';
   readonly title = 'Read the payment page steps of an invoice';
-  readonly description =
-    `Gets the steps one invoice went through, oldest first, each with the time it was first reached. Needs a store key (npx stablevoy-mcp login). The steps are created, what the payment page reported (opened with page or widget, option_changed, details_copied, wallet_started, wallet_rejected, wallet_failed, tx_sent, tx_failed for a transaction that failed on the network), the first payment seen (detected) and the outcome (paid, expired or cancelled). A wallet_failed step has the reason (${Object.values(WalletFailureReason).join(', ')}); wallet_failed and tx_failed have the network the buyer was paying on and the connection (${Object.values(WalletConnection).join(', ')}). They are null on other steps and when the page did not report them. Use it to see where a buyer stopped and why. A buyer who pays from another device skips page steps. Without store every connected store is asked; an id no store has gives not_found. Use get_checkout_funnel for the counts of a period and get_invoice for the payments. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.`;
+  readonly description = lines(
+    `Gets the steps one invoice went through, oldest first, each with the time it was first reached. ${NEEDS_READ_KEY}`,
+    'Use it to see where a buyer stopped and why. Use get_checkout_funnel for the counts of a period and get_invoice for the payments.',
+    'Steps in order: created; then what the payment page reported: opened (page or widget), option_changed, details_copied, wallet_started, wallet_rejected, wallet_failed, tx_sent, tx_failed (the transaction failed on the network); then detected (the first payment seen) and the outcome: paid, expired or cancelled.',
+    `reason, on wallet_failed: ${Object.values(WalletFailureReason).join(', ')}.`,
+    `network and connection, on wallet_failed and tx_failed: the network the buyer was paying on and how the wallet was connected (${Object.values(WalletConnection).join(', ')}).`,
+    'These three are null on other steps and when the page did not report them. A buyer who pays from another device skips page steps.',
+    ANY_STORE,
+    ERRORS,
+  );
   readonly input = { invoiceId: z.uuid().describe('The invoice id.'), store: storeArgument };
   readonly annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 

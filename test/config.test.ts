@@ -17,12 +17,14 @@ describe('configuration from the environment', () => {
       readOnly: false,
       source: { kind: 'profile', profile: 'default' },
       profile: 'default',
+      addressNotices: [],
     });
   });
 
   it('takes a store key, a profile, read-only mode and local addresses for testing', () => {
     const config = configFrom({ STABLEVOY_API_KEY: 'sk_test_abc', STABLEVOY_MCP_PROFILE: 'work', STABLEVOY_MCP_READ_ONLY: 'true', STABLEVOY_API_URL: 'http://localhost:8080/', STABLEVOY_CONNECT_URL: 'http://127.0.0.1:3000/app/connect-app/', STABLEVOY_SITE_URL: 'http://localhost:3000/' });
     expect(config).toMatchObject({ apiUrl: 'http://localhost:8080', siteUrl: 'http://localhost:3000', connectUrl: 'http://127.0.0.1:3000/app/connect-app/', readOnly: true, source: { kind: 'key', apiKey: 'sk_test_abc' }, profile: 'work' });
+    expect(config.addressNotices).toEqual(['STABLEVOY_API_URL is http://localhost:8080, not https://api.stablevoy.com. Go on only if you set it yourself.', 'STABLEVOY_SITE_URL is http://localhost:3000, not https://stablevoy.com. Go on only if you set it yourself.', 'STABLEVOY_CONNECT_URL is http://127.0.0.1:3000/app/connect-app/, not https://stablevoy.com/app/connect-app/. Go on only if you set it yourself.']);
     expect(configFrom({ STABLEVOY_MCP_READ_ONLY: 'false', STABLEVOY_API_KEY: '' }).readOnly).toBe(false);
     // The checksummed format (spec SPEC-key-prefixes) and the older one are both store keys.
     expect(configFrom({ STABLEVOY_API_KEY: SVK }).source).toEqual({ kind: 'key', apiKey: SVK });

@@ -1,6 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { ANY_STORE, ERRORS, lines, NEEDS_FULL_KEY } from './DescriptionParts.js';
 import { refundIdArgument } from './RefundIdArgument.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
@@ -11,8 +12,14 @@ import { toolResult } from './ToolResult.js';
 export class ReissueRefundLinkTool implements Tool {
   readonly name = 'reissue_refund_link';
   readonly title = 'Reissue the buyer link of a refund';
-  readonly description =
-    'Makes a new buyer link for a refund still waiting for the buyer address, when the first link was lost or create_refund returned none. Needs a store key (npx stablevoy-mcp login). The previous link stops working at once. Send the new link to the buyer yourself. It works only while the status is awaiting_address. Once the address is given it fails, because the address can be given only once. Without store every connected store is tried, and an id no store has gives not_found. Use get_refund first if you are not sure of the status. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Makes a new buyer link for a refund still waiting for the buyer address, when the first link was lost or create_refund returned none. ${NEEDS_FULL_KEY}`,
+    'Use get_refund first if you are not sure of the status.',
+    'The answer has refundUrl. The previous link stops working at once. Send the new one to the buyer of the invoice and to nobody else: whoever opens it names the wallet.',
+    'Works only in awaiting_address. A key of the login can do it only for a refund it created itself; for any other it gives assistant_key_not_allowed, and the merchant replaces the link in the dashboard.',
+    ANY_STORE,
+    ERRORS,
+  );
   readonly input = { refundId: refundIdArgument, store: storeArgument };
   readonly annotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
 

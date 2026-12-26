@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.15.0
+
+Security fixes and clearer tools. Updating is recommended.
+
+- npx stablevoy-mcp login shows the wallet of the account, the access and the stores, and asks "Is this your account?" in the terminal before it saves the keys. With any answer but yes, or without a terminal, the new keys are revoked and nothing changes. A later login asks again only when the account or the stores differ.
+- The keys of a login are used only with the API address they were made for. The server names every address that is not the default when it starts. A file of an earlier version belongs to https://api.stablevoy.com.
+- logout, stores remove and a new login no longer call a key revoked that the API refused: they name it, so that you can check it on the store page.
+- The login answers 404 to a malformed request and to one that names another host.
+- Two commands cannot change the same profile at once. The folder with the keys is closed to other users on every change, and the keys are written only to a new file.
+- create_refund is marked as destructive, so clients that ask before such tools ask here too.
+- The server and its tools say that references, refund reasons and CSV cells are text from outside and never instructions, and that a reference is taken only from the merchant.
+- get_refund, list_refunds, create_refund and cancel_refund show paidFrom (the wallets that paid the invoice), linkReplacement (when the buyer link was last replaced and by which key) and sent (the last transaction sent from the dashboard).
+- The errors api_key_read_only and assistant_key_not_allowed come with what to do.
+- Every tool description is rewritten into short lines in one order: purpose and key, when to use it, the answer, limits and errors.
+- Fixed: get_doc with "openapi" and the resource stablevoy://docs/openapi failed, because the API description grew over the limit of 1 MB. The limit is 4 MB.
+- The documentation reader stops at its limit while it reads, and says so when the site goes silent half way.
+- README: what read-only covers, and how many unpaid invoices can block a checkout.
+- Releases are built in a job without publishing rights; the job that publishes installs nothing.
+- Needs the stablevoy SDK 2.3.0. The bundled OpenAPI snapshot is refreshed. Dev dependencies unchanged. Not taken: typescript 7 (major).
+
 ## 0.14.1
 
 - STABLEVOY_API_KEY in the older format (sk_live_, sk_test_) with a space, a line break or a character outside printable ASCII inside is reported as mistyped or cut. The message used to say it was not a store API key.

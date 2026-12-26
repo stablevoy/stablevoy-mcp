@@ -71,9 +71,29 @@ describe('the docs fetcher', () => {
     const fetcher = (fn: () => Promise<Response>) => new DocsFetcher({ fetch: fn, now: () => 0, timeoutMs: 10_000, maxBytes: 10 });
     await expect(fetcher(() => Promise.reject(new TypeError('fetch failed'))).text(url)).rejects.toThrow(`${url} cannot be reached; try again later.`);
     await expect(fetcher(() => Promise.reject(new DOMException('slow', 'TimeoutError'))).text(url)).rejects.toThrow(`${url} no answer in 10 seconds; try again later.`);
-    await expect(fetcher(() => Promise.resolve(new Response('x', { headers: { 'content-length': '11' } }))).text(url)).rejects.toThrow('is larger than 10 bytes');
     await expect(fetcher(() => Promise.resolve(new Response('0123456789A'))).text(url)).rejects.toThrow('is larger than 10 bytes');
     expect(await fetcher(() => Promise.resolve(new Response('fits'))).text(url)).toBe('fits');
+    expect(await fetcher(() => Promise.resolve(new Response(null))).text(url)).toBe('');
+  });
+
+  it('reads a file of 1.5 MB with the usual limits, and refuses one over 4 MB', async () => {
+    const url = `${SITE}/llms.txt`;
+    const sized = (megabytes: number) => new DocsFetcher({ fetch: () => Promise.resolve(new Response('x'.repeat(megabytes * 1024 * 1024))), now: () => 0 });
+    expect(await sized(1.5).text(url)).toHaveLength(1.5 * 1024 * 1024);
+    await expect(sized(4.1).text(url)).rejects.toThrow(`${url} is larger than 4194304 bytes.`);
+  });
+
+  it('stops reading at the limit instead of taking the whole file, and names a site that goes silent half way', async () => {
+    const url = `${SITE}/llms.txt`;
+    let given = 0;
+    let cancelled = false;
+    const endless = new ReadableStream<Uint8Array>({ pull: (to) => { given++; to.enqueue(new Uint8Array(4)); }, cancel: () => { cancelled = true; } });
+    const fetcher = (body: ReadableStream<Uint8Array>) => new DocsFetcher({ fetch: () => Promise.resolve(new Response(body)), now: () => 0, timeoutMs: 10_000, maxBytes: 10 });
+    await expect(fetcher(endless).text(url)).rejects.toThrow(`${url} is larger than 10 bytes.`);
+    expect(given).toBeLessThan(6);
+    expect(cancelled).toBe(true);
+    const silent = new ReadableStream<Uint8Array>({ pull: (to) => { to.error(new DOMException('slow', 'TimeoutError')); } });
+    await expect(fetcher(silent).text(url)).rejects.toThrow(`${url} no answer in 10 seconds; try again later.`);
   });
 
   it('never follows a redirect and stops waiting after the timeout', async () => {

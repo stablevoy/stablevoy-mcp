@@ -2,6 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { ANY_STORE, ERRORS, lines, NEEDS_FULL_KEY } from './DescriptionParts.js';
 import type { InvoicePresenter } from './InvoicePresenter.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
@@ -16,8 +17,14 @@ import { toolResult } from './ToolResult.js';
 export class CancelInvoiceTool implements Tool {
   readonly name = 'cancel_invoice';
   readonly title = 'Cancel an unpaid invoice';
-  readonly description =
-    'Cancels an unpaid invoice so the buyer can no longer pay it, for example when the order was called off. Needs a store key (npx stablevoy-mcp login). Pass the invoiceId from create_invoice, list_invoices or get_invoice. Without store every connected store is tried and only the one that owns the invoice cancels it. It works only while no payment has been seen; otherwise it returns invoice_not_cancellable and the invoice stays as it is. Money that still arrives later is marked paid_late, and cancelling twice returns the invoice unchanged. Use get_invoice first if you are not sure of its status. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Cancels an unpaid invoice so the buyer can no longer pay it, for example when the order was called off. ${NEEDS_FULL_KEY}`,
+    'Use get_invoice first if you are not sure of its status.',
+    'The answer is the store name and the invoice, now cancelled. Cancelling twice returns it unchanged. Money that still arrives later is marked paid_late.',
+    'Works only while no payment has been seen; after that it gives invoice_not_cancellable and the invoice stays as it is. An invoice made by a shop plugin gives assistant_key_not_allowed with a key of the login: cancel the order in the shop.',
+    ANY_STORE,
+    ERRORS,
+  );
   readonly input = { invoiceId: z.uuid().describe('The invoice id.'), store: storeArgument };
   readonly annotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true };
 

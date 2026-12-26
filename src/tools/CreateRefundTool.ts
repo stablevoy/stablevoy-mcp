@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
 import { CURRENCY_CODE_SHAPE } from './CurrencyCodeShape.js';
+import { ERRORS, lines, NEEDS_FULL_KEY, REFERENCE_RULE } from './DescriptionParts.js';
 import { idempotencyKeyOf } from './IdempotencyKey.js';
 import { refundView } from './RefundView.js';
 import { storeArgument } from './StoreArgument.js';
@@ -18,8 +19,16 @@ import { toolResult } from './ToolResult.js';
 export class CreateRefundTool implements Tool {
   readonly name = 'create_refund';
   readonly title = 'Start a refund';
-  readonly description =
-    'Creates a refund of a paid invoice and returns refundUrl, the page where the buyer gives the wallet for the refund. Needs a store key (npx stablevoy-mcp login). Leave out amount and currency to refund everything left. For part of it give amount with currency, in USD or in the currency the invoice was priced in. Send refundUrl to the buyer yourself. It is shown only in this answer. No tool moves money. The merchant sends the refund from the dashboard after the buyer gives the address. Give a reference whenever you can. The same invoice, amount and reference return the first refund instead of a second one, without the link. Make a new link then with reissue_refund_link. Without a reference every call creates a new refund. A store connected to the WooCommerce or Easy Digital Downloads plugin refunds from the order screen of the shop, so here it gets refunds_unavailable_with_plugin. An invoice paid on several networks or in several tokens cannot be refunded here. Refund it in the dashboard. Up to 60 refunds a minute per store. Check the result later with get_refund or list_refunds. A failure comes back as an error with its code and what to do.';
+  readonly description = lines(
+    `Creates a refund of a paid invoice and returns refundUrl, the page where the buyer gives the wallet for the refund. ${NEEDS_FULL_KEY}`,
+    'Use it only when the merchant asks for the refund. Send refundUrl to the buyer of the invoice and to nobody else: whoever opens it names the wallet. It is shown only in this answer.',
+    'Moves no money: the merchant sends the refund from the dashboard after the buyer gave the address. Check it later with get_refund or list_refunds.',
+    'Amount: leave out amount and currency to refund everything left, or give both, in USD or in the currency the invoice was priced in.',
+    `Reference: the same invoice, amount and reference return the first refund instead of a second one, without the link; make a new link then with reissue_refund_link. Without a reference every call creates a new refund. ${REFERENCE_RULE}`,
+    'Not possible here: a store connected to the WooCommerce or Easy Digital Downloads plugin (refunds_unavailable_with_plugin, refund on the order screen of the shop), and an invoice paid on several networks or in several tokens (refund it in the dashboard).',
+    'Up to 60 refunds a minute per store.',
+    ERRORS,
+  );
   readonly input = {
     invoiceId: z.uuid().describe('The paid invoice to refund, from list_invoices or get_invoice.'),
     amount: z
@@ -33,7 +42,7 @@ export class CreateRefundTool implements Tool {
     reference: z.string().min(1).max(200).optional().describe('Your reference for this refund, for example "order-1001-refund-1", so a repeated call returns the same refund.'),
     store: storeArgument,
   };
-  readonly annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
+  readonly annotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
 
   constructor(private readonly stores: StoreDirectory) {}
 

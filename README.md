@@ -17,7 +17,13 @@ It works with Claude Desktop, Claude Code, Cursor and any client that speaks the
 
 The server holds store API keys only. With them it can create invoices to receive money, cancel unpaid ones, start and cancel refunds, read your stores, invoices, refunds and subscriptions, export transactions and invoices as CSV, sum up a period and list transfers that matched no invoice. It also searches the public Stablevoy documentation, which needs no key. It cannot move funds, change your payout address, your webhooks, your limits, your keys or your stores: those need your wallet signature in the Stablevoy dashboard. Stablevoy never holds your money, so there is nothing to withdraw.
 
-So even an assistant tricked by a malicious web page or document can only create invoices that pay you, cancel an unpaid one (the buyer is told not to pay it and your shop gets the invoice.cancelled webhook), start or cancel a refund, and read your invoices. A refund it starts moves nothing: the money leaves only when you send it from your payout wallet in the dashboard, so check the order and the buyer address of every refund before you send it. Reading is the real exposure: invoice amounts and your references. Keep that in mind before you connect the server to an assistant that also reads untrusted content, or run it read-only (below).
+So even an assistant tricked by a malicious web page or document can only create invoices that pay you, cancel an unpaid one (the buyer is told not to pay it and your shop gets the invoice.cancelled webhook), start or cancel a refund, and read your invoices. A refund it starts moves nothing: the money leaves only when you send it from your payout wallet in the dashboard, so check the order and the buyer address of every refund before you send it. Reading is the real exposure: invoice amounts and your references. Keep that in mind before you connect the server to an assistant that also reads untrusted content, or approve it read-only (below).
+
+Three more things to know when the assistant may write:
+
+- Many unpaid invoices can block your checkout. A store has a limit of invoices open at once; when an assistant fills it, your shop gets `open_invoice_limit_reached` until they are cancelled or expire. The keys of the login create at most 500 invoices in 24 hours per store, all of them together.
+- Whoever opens the buyer link of a refund names the wallet the money goes to. The server can replace the link only of a refund it started itself. Before you send a refund, compare its address with the wallets that paid the invoice: the dashboard and get_refund (`paidFrom`) show them.
+- An invoice carries the reference it was created with. If your own integration ships an order when an invoice is paid, compare the invoice id and the amount with those you saved for the order, not the reference alone.
 
 ## Connect
 
@@ -27,7 +33,7 @@ Requires Node.js 22.12 or later.
 npx stablevoy-mcp login
 ```
 
-This opens the Stablevoy dashboard in your browser. Sign in with your wallet, tick the stores the assistant may use and approve. The browser hands a one-time code back to the command on this computer, which exchanges it for one API key per store and keeps them in your config folder (`~/.config/stablevoy-mcp` on Linux, `~/Library/Application Support/stablevoy-mcp` on macOS, `%APPDATA%\stablevoy-mcp` on Windows), readable by you only. The keys are named "MCP (your computer)" on the store pages of the dashboard, where you can revoke any of them.
+This opens the Stablevoy dashboard in your browser. Sign in with your wallet, tick the stores the assistant may use and approve. The browser hands a one-time code back to the command on this computer, which exchanges it for one API key per store and keeps them in your config folder (`~/.config/stablevoy-mcp` on Linux, `~/Library/Application Support/stablevoy-mcp` on macOS, `%APPDATA%\stablevoy-mcp` on Windows), readable by you only. Before it saves them, the command shows the wallet of the account, the access and the stores, and asks whether this is your account: answer in the terminal. With any answer but yes the new keys are revoked and nothing changes. A later login asks again only when the account or the stores differ. The keys are named "MCP (your computer)" on the store pages of the dashboard, where you can revoke any of them.
 
 Then add the server to your client.
 
@@ -65,13 +71,16 @@ With no login and no `STABLEVOY_API_KEY` the server still starts and lists every
 
 ### Read-only
 
-Add `"STABLEVOY_MCP_READ_ONLY": "true"` to `env`: create_invoice, cancel_invoice, create_refund, reissue_refund_link and cancel_refund are then not offered at all.
+There are two ways, and the first one is the stronger:
+
+- Choose "Read only" on the approval page of `npx stablevoy-mcp login`. The keys themselves can then only read: the API refuses every change with `api_key_read_only`, whoever uses the key.
+- Add `"STABLEVOY_MCP_READ_ONLY": "true"` to `env`: create_invoice, cancel_invoice, create_refund, reissue_refund_link and cancel_refund are then not offered at all. This limits the tools, not the key: an assistant that can also read files or run commands on this computer could use the saved key without them.
 
 ## Change the stores
 
 - `npx stablevoy-mcp login` again: the stores this computer has are ticked; untick the ones to drop. Their keys are revoked, the new selection replaces the old one.
 - `npx stablevoy-mcp stores` lists the stores of this computer; `npx stablevoy-mcp stores remove "Main"` drops one and revokes its key.
-- `npx stablevoy-mcp logout` revokes every key of this computer and deletes the file.
+- `npx stablevoy-mcp logout` revokes every key of this computer and deletes the file. A key the API refuses is named: check on the store page of the dashboard that it is gone.
 
 Adding a store always goes through the browser, since it needs your wallet. The assistant cannot change the set. Several accounts or sets: `--profile work` on these commands, and `"STABLEVOY_MCP_PROFILE": "work"` in the client config.
 
@@ -82,7 +91,7 @@ Adding a store always goes through the browser, since it needs your wallet. The 
 | list_stores | The connected stores, whether each can take payments and its EVM payout status. |
 | get_store | A store's settings: networks, payout addresses, the EVM payout status, invoice limits, fee, the underpayment tolerance (how much less than the amount due new EVM invoices accept), website, return and webhook URLs, and the state of the webhook endpoint (active, failing or paused). Read only. |
 | create_invoice | An invoice for an amount in dollars ("19.99"), or in a shop currency (amount "49.99" with currency "EUR", turned into dollars once at creation), including a currency the store added itself with its own rate (such as COINS), with an optional reference, return URL and payment window (expiresInMinutes, 15 to 10080; the store default when left out); returns the payment link, which you send to the buyer yourself. The same price and reference return the same invoice instead of a second one. |
-| cancel_invoice | Cancels an invoice no payment has been seen for, so the buyer is told not to pay it. Money that still arrives later marks it paid_late. |
+| cancel_invoice | Cancels an invoice no payment has been seen for, so the buyer is told not to pay it. Money that still arrives later marks it paid_late. The keys of the login cannot cancel an invoice of a shop plugin, since that cancels the order. |
 | get_invoice | An invoice by id, with the payment link while it waits for payment, the payments received (network, token, amount and transaction hash), where it came from (for a subscription period, the subscription and period) and the shortfall a paid invoice was accepted with under the underpayment tolerance. |
 | list_invoices | Invoices newest first, filtered by status, source (subscription for the invoices of billing periods), search and the days they were created. |
 | summarize_payments | Totals for a period (last_7_days, last_30_days, this_month, last_month, last_3_months, or your own days, at most 92 per call): invoices per status, the amount invoiced, the money received per network and token, and how many paid invoices were accepted below their amount under the underpayment tolerance and by how much. With several stores, each store and the total. |
@@ -92,9 +101,9 @@ Adding a store always goes through the browser, since it needs your wallet. The 
 | list_subscriptions | Subscriptions newest first, filtered by status and reference. Read only: the shop creates and cancels them through the API or in the dashboard. |
 | get_subscription | A subscription by id with its last 24 billing periods, each with its status and invoices. Read only. |
 | list_refunds | The refunds of an invoice and what is left to refund on each network and token. |
-| get_refund | A refund by id: status, amount in the token, buyer address, the payout wallets it must come from and the transfer once seen. |
+| get_refund | A refund by id: status, amount in the token, buyer address, the wallets that paid the invoice, whether the buyer link was replaced and by which key, the payout wallets the refund must come from, and the transfer once seen. |
 | create_refund | Starts a full or partial refund (an amount in USD or in the invoice currency, with an optional reason and reference) and returns the link where the buyer gives the wallet. You send the money yourself from your payout wallet in the dashboard. A store connected to the WooCommerce or Easy Digital Downloads plugin refunds from the order screen of the shop instead. |
-| reissue_refund_link | A new buyer link for a refund still waiting for the address; the old one stops working. |
+| reissue_refund_link | A new buyer link for a refund still waiting for the address; the old one stops working. With the keys of the login only for a refund they created. |
 | cancel_refund | Cancels a refund whose transfer was not seen yet, so the amount can be refunded again. |
 | export_transactions | The payments and refunds of a period as CSV, with fees and transaction hashes, at most 366 days per call. |
 | export_invoices | The invoices created in a period as CSV, filtered by status and source, at most 366 days per call. |
@@ -130,8 +139,11 @@ The public Stablevoy documentation as read-only resources, no key needed: every 
 | STABLEVOY_MCP_READ_ONLY | `true` leaves create_invoice, cancel_invoice, create_refund, reissue_refund_link and cancel_refund out. |
 | STABLEVOY_API_URL | The API, `https://api.stablevoy.com` by default. |
 | STABLEVOY_SITE_URL | The site the documentation tools read and the payment links open, `https://stablevoy.com` by default. Set it together with STABLEVOY_API_URL. |
+| STABLEVOY_CONNECT_URL | The approval page the login opens, `https://stablevoy.com/app/connect-app/` by default. |
 
-The documentation tools and resources keep each page in memory for an hour, wait at most 10 seconds for an answer and read at most 1 MB per page.
+The last three are for testing against another installation. The server names every changed address in its log when it starts, and the keys of a login are used only with the API address they were made for.
+
+The documentation tools and resources keep each page in memory for an hour, wait at most 10 seconds for an answer and read at most 4 MB per page.
 
 ## Questions and bugs
 

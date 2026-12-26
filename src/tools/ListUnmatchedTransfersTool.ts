@@ -2,6 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { UnmatchedTransfer } from 'stablevoy';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
 import { usdOfMicros } from './AmountUsd.js';
+import { ERRORS, lines, NEEDS_READ_KEY } from './DescriptionParts.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
 import { toolError } from './ToolError.js';
@@ -11,8 +12,14 @@ import { toolResult } from './ToolResult.js';
 export class ListUnmatchedTransfersTool implements Tool {
   readonly name = 'list_unmatched_transfers';
   readonly title = 'List unmatched transfers';
-  readonly description =
-    'Lists payments that reached the merchant\'s own Tron wallet but matched no invoice, newest first. Needs a store key (npx stablevoy-mcp login). This usually happens when an exchange took its fee out of the amount. At most the 100 newest are returned; there is no paging past them. Each transfer has amountUsd, network, token, fromAddress, txHash, explorerUrl, detectedAt and the stores it was listed for. sharedWithStores counts the active stores that pay out to that wallet on that network. 1 means the transfer is that store\'s; more means it may belong to any of them. You cannot attach a transfer to an invoice: tell the merchant to do it in the Stablevoy dashboard, Unmatched transfers section. Use get_invoice or list_invoices to find the invoice the buyer meant. Without store and with several stores, every store is asked and each transfer is listed once. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Lists payments that reached the merchant's own Tron wallet but matched no invoice, newest first. ${NEEDS_READ_KEY}`,
+    'Use it when a buyer says they paid on Tron and the invoice is still unpaid, usually because an exchange took its fee out of the amount. Do not use it for a payment that is already on an invoice: get_invoice shows that one.',
+    'Each transfer has amountUsd, network, token, fromAddress, txHash, explorerUrl, detectedAt and the stores it was listed for. sharedWithStores counts the active stores that pay out to that wallet on that network: 1 means the transfer is of that store, more means it may belong to any of them.',
+    'You cannot attach a transfer to an invoice: find the invoice with list_invoices and tell the merchant to attach it in the Stablevoy dashboard, Unmatched transfers section.',
+    'At most the 100 newest are returned, with no paging past them. Without store every store is asked and each transfer is listed once.',
+    ERRORS,
+  );
   readonly input = { store: storeArgument };
   readonly annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 

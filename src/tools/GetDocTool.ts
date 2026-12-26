@@ -1,6 +1,8 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { DOCS_MAX_MB } from '../docs/DocsFetcher.js';
 import { ERRORS_DOC, OPENAPI_DOC, type DocsLibrary } from '../docs/DocsLibrary.js';
+import { lines } from './DescriptionParts.js';
 import { docsToolError } from './DocsToolError.js';
 import type { Tool } from './Tool.js';
 
@@ -8,7 +10,12 @@ import type { Tool } from './Tool.js';
 export class GetDocTool implements Tool {
   readonly name = 'get_doc';
   readonly title = 'Read a Stablevoy documentation page';
-  readonly description = `Gets one whole page of the Stablevoy documentation as Markdown. Needs no key. Pass a path from search_docs; the OpenAPI outline lists every API endpoint with its parameters, the errors page every error code with what to do. Only Stablevoy pages are read: any other address is refused with the list of pages, and a page over 1 MB is refused rather than cut. Use search_docs first when you do not know which page has the answer.`;
+  readonly description = lines(
+    'Gets one whole page of the Stablevoy documentation as Markdown. Needs no key.',
+    'Pass a path from search_docs, and use search_docs first when you do not know which page has the answer.',
+    `"${OPENAPI_DOC}" lists every API endpoint with its parameters, "${ERRORS_DOC}" every error code with what to do.`,
+    `Only Stablevoy pages are read: any other address is refused with the list of pages, and a page over ${DOCS_MAX_MB} MB is refused rather than cut.`,
+  );
   readonly input = { path: z.string().min(1).max(300).describe(`A docs path like "/docs/webhooks.md", or "${OPENAPI_DOC}", or "${ERRORS_DOC}".`) };
   readonly annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 

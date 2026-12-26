@@ -6,8 +6,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { StablevoyConnect } from 'stablevoy';
 import { parseArguments, USAGE } from '../src/cli/Arguments.js';
 import { Cli, type CliDeps } from '../src/cli/Cli.js';
-import { configFrom } from '../src/config/Config.js';
+import { configFrom, DEFAULT_API_URL } from '../src/config/Config.js';
 import { CredentialStore } from '../src/credentials/CredentialStore.js';
+import { ProfileLock } from '../src/credentials/ProfileLock.js';
 import { LoginCommand } from '../src/login/LoginCommand.js';
 import { LogoutCommand } from '../src/login/LogoutCommand.js';
 import { SERVER_INSTRUCTIONS } from '../src/server/ServerFactory.js';
@@ -19,7 +20,7 @@ import { LoopbackListener } from '../src/login/LoopbackListener.js';
 import { StoresCommand } from '../src/login/StoresCommand.js';
 import { fakeStablevoy } from './support/FakeApi.js';
 import { connectClient, textOf } from './support/McpHarness.js';
-import { liveKey } from './support/keys.js';
+import { ACCOUNT, liveKey } from './support/keys.js';
 import { example } from './support/openApi.js';
 
 describe('command line', () => {
@@ -43,6 +44,7 @@ describe('command line', () => {
 
 describe('the CLI', () => {
   let credentials: CredentialStore;
+  let lock: ProfileLock;
   let lines: string[];
   let served: McpServer[];
   let calls: string[];
@@ -50,14 +52,15 @@ describe('the CLI', () => {
   const deps = (env: Record<string, string> = {}): CliDeps => {
     const config = configFrom(env);
     const out = (line: string) => void lines.push(line);
-    const revoke = () => Promise.resolve();
+    const revoke = () => Promise.resolve('revoked' as const);
     const stores = new StoresCommand({ credentials, revoke, out });
-    const login = new LoginCommand({ credentials, connect: StablevoyConnect.create(), revoke, listen: () => LoopbackListener.start(config.loginDoneUrl), openBrowser: () => Promise.resolve(true), connectUrl: config.connectUrl, out, timeoutMs: 10 });
+    const login = new LoginCommand({ credentials, connect: StablevoyConnect.create(), revoke, listen: () => LoopbackListener.start(config.loginDoneUrl), openBrowser: () => Promise.resolve(true), confirm: () => Promise.resolve(true), connectUrl: config.connectUrl, out, timeoutMs: 10 });
     return {
       config,
       version: '0.1.0',
       hostname: 'h'.repeat(50),
       credentials,
+      lock,
       docs: fakeDocs().docs,
       docsResources: new DocsResources(fakeDocs().docs),
       login: Object.assign(login, { run: (profile: string, name: string) => Promise.resolve((calls.push(`login ${profile} ${name}`), 0)) }),
@@ -74,7 +77,9 @@ describe('the CLI', () => {
   };
 
   beforeEach(async () => {
-    credentials = new CredentialStore(await mkdtemp(path.join(tmpdir(), 'svmcp-cli-')));
+    const dir = await mkdtemp(path.join(tmpdir(), 'svmcp-cli-'));
+    credentials = new CredentialStore(dir, DEFAULT_API_URL);
+    lock = new ProfileLock(dir);
     lines = [];
     served = [];
     calls = [];
@@ -112,11 +117,32 @@ describe('the CLI', () => {
     const single = await connectClient(served[0] as McpServer);
     expect((await single.call('list_stores')).structuredContent).toMatchObject({ stores: [{ name: 'Store sk_live_env' }] });
 
-    await credentials.write('default', { label: 'laptop', keys: [{ storeId: 's1', storeName: 'Main', apiKey: liveKey('1') }, { storeId: 's2', storeName: 'Second', apiKey: liveKey('2') }] });
+    await credentials.write('default', { label: 'laptop', loginAddress: ACCOUNT, keys: [{ storeId: 's1', storeName: 'Main', apiKey: liveKey('1') }, { storeId: 's2', storeName: 'Second', apiKey: liveKey('2') }] });
     expect(await new Cli(deps({ STABLEVOY_MCP_READ_ONLY: 'true' })).run([])).toBe(0);
     const several = await connectClient(served[1] as McpServer);
     expect((await several.client.listTools()).tools.map((t) => t.name)).not.toContain('create_invoice');
     expect((await several.call('list_stores')).structuredContent).toMatchObject({ stores: [{ name: `Store ${liveKey('1')}` }, { name: `Store ${liveKey('2')}` }] });
+  });
+
+  it('lets one command at a time change a profile, while listing works', async () => {
+    const cli = new Cli(deps());
+    await lock.hold('default', async () => {
+      for (const command of [['login'], ['logout'], ['stores', 'remove', 'Main']]) {
+        expect(await cli.run(command)).toBe(1);
+        expect(lines.pop()).toContain('Another stablevoy-mcp command is working on profile default');
+      }
+      expect(await cli.run(['stores'])).toBe(0);
+    });
+    expect(calls).toEqual(['stores default']);
+  });
+
+  it('names a changed address before anything else, and keeps the saved keys from it', async () => {
+    await credentials.write('default', { label: 'laptop', loginAddress: ACCOUNT, keys: [{ storeId: 's1', storeName: 'Main', apiKey: liveKey('1') }] });
+    const changed = deps({ STABLEVOY_API_URL: 'https://api.example.com' });
+    const folder = path.dirname(credentials.fileOf('default'));
+    expect(await new Cli({ ...changed, credentials: new CredentialStore(folder, changed.config.apiUrl) }).run([])).toBe(1);
+    expect(lines).toEqual(['STABLEVOY_API_URL is https://api.example.com, not https://api.stablevoy.com. Go on only if you set it yourself.', expect.stringContaining('are not sent to https://api.example.com') as unknown]);
+    expect(served).toEqual([]);
   });
 
   it('passes on a failure that is not a setup problem', async () => {

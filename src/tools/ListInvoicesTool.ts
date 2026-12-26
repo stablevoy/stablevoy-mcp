@@ -2,13 +2,14 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import type { StoreClient } from '../stores/StoreClient.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { ERRORS, lines, NEEDS_READ_KEY, outsideText } from './DescriptionParts.js';
 import type { InvoicePresenter } from './InvoicePresenter.js';
+import { DAY } from './PeriodArguments.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
 import { toolError } from './ToolError.js';
 import { toolResult } from './ToolResult.js';
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 interface ListArgs {
   status?: string;
@@ -25,8 +26,14 @@ interface ListArgs {
 export class ListInvoicesTool implements Tool {
   readonly name = 'list_invoices';
   readonly title = 'List invoices';
-  readonly description =
-    'Lists invoices newest first, to find invoices when you have no id. Needs a store key (npx stablevoy-mcp login). All filters are optional and combine: status, source, search (an invoice id or the start of the reference), createdFrom and createdTo (UTC days, both included) and limit (1 to 100, 20 by default). Each call returns one page per store: its name, invoices with the fields of get_invoice (checkoutUrl, the link for the buyer, only while an invoice is awaiting_payment), and nextCursor. For the next page pass nextCursor as cursor with the same store. No match is an empty list. For one invoice by id use get_invoice; for totals of a period use summarize_payments. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Lists invoices newest first, to find invoices when you have no id. ${NEEDS_READ_KEY}`,
+    'For one invoice by id use get_invoice; for totals of a period use summarize_payments.',
+    'All filters are optional and combine.',
+    'The answer is one page per store: its name, invoices with the fields of get_invoice, and nextCursor. For the next page pass nextCursor as cursor with the same store. No match is an empty list.',
+    outsideText('reference'),
+    ERRORS,
+  );
   readonly input = {
     status: z.string().min(1).max(40).optional().describe('awaiting_payment, confirming, paid, overpaid, underpaid, paid_late, expired, on_hold or cancelled.'),
     source: z.string().min(1).max(40).optional().describe('How the invoice was made: payment_link, woocommerce, edd, whmcs, api_key, subscription (a billing period) or not_recorded.'),

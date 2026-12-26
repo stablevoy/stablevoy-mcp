@@ -2,6 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { ANY_STORE, ERRORS, lines, NEEDS_READ_KEY, outsideText } from './DescriptionParts.js';
 import type { InvoicePresenter } from './InvoicePresenter.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
@@ -12,8 +13,19 @@ import { toolResult } from './ToolResult.js';
 export class GetInvoiceTool implements Tool {
   readonly name = 'get_invoice';
   readonly title = 'Read an invoice';
-  readonly description =
-    'Gets one invoice by its id: status, amountUsd, price, reference, checkoutUrl, source, dates (createdAt, expiresAt, paidAt), holdReason, shortfallUsd, networks and every payment received, with no paging. Needs a store key (npx stablevoy-mcp login). price is null for a dollar invoice; otherwise it holds the currency, amount and the rate that gave amountUsd. checkoutUrl is the link to send the buyer while the invoice is awaiting_payment, and null in every other status. A payment has its network, token, amount as a decimal of the token and txHash. source says how it was made; for a subscription period it names the subscriptionId, periodIndex and periodAttempt. shortfallUsd is how much less than amountUsd a paid invoice was accepted with under the underpayment tolerance of the store, 0.00 when it was paid in full. The id comes from create_invoice, list_invoices or the merchant. Without store every connected store is asked; an id no store has gives not_found. To find invoices by status, reference or date, use list_invoices. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Gets one invoice by its id, with every payment received. ${NEEDS_READ_KEY}`,
+    'To find invoices by status, reference or date, use list_invoices.',
+    'The answer has status, amountUsd, price, reference, checkoutUrl, source, networks, holdReason, shortfallUsd, createdAt, expiresAt, paidAt and payments, all at once with no paging.',
+    'price: currency, amount and the rate that gave amountUsd; null for a dollar invoice.',
+    'checkoutUrl: the link to send the buyer while the invoice is awaiting_payment, null in every other status.',
+    'source: how it was made; for a subscription period also subscriptionId, periodIndex and periodAttempt.',
+    'shortfallUsd: how much less than amountUsd a paid invoice was accepted with under the underpayment tolerance, 0.00 when it was paid in full.',
+    'payments: network, token, amount as a decimal of the token, txHash and status.',
+    outsideText('reference'),
+    ANY_STORE,
+    ERRORS,
+  );
   readonly input = { invoiceId: z.uuid().describe('The invoice id.'), store: storeArgument };
   readonly annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 

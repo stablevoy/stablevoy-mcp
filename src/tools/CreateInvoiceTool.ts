@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
 import { usdOf } from './AmountUsd.js';
 import { CURRENCY_CODE_SHAPE } from './CurrencyCodeShape.js';
+import { ERRORS, lines, NEEDS_FULL_KEY, REFERENCE_RULE } from './DescriptionParts.js';
 import { idempotencyKeyOf } from './IdempotencyKey.js';
 import { currencyPriceOf, priceFormOf } from './InvoicePrice.js';
 import type { InvoicePresenter } from './InvoicePresenter.js';
@@ -16,8 +17,17 @@ import { toolResult } from './ToolResult.js';
 export class CreateInvoiceTool implements Tool {
   readonly name = 'create_invoice';
   readonly title = 'Create an invoice';
-  readonly description =
-    'Creates a Stablevoy invoice the buyer pays in USDT or USDC and returns its payment link, checkoutUrl. Needs a store key (npx stablevoy-mcp login). Give the price as amountUsd, or as amount with currency when the merchant prices in another currency, for example "49.99" and "EUR". Such a price is turned into US dollars once, at creation, with the rate the merchant set in the store or the ECB reference rate (a currency the store added itself always has the merchant\'s rate), and the invoice shows both in price. Send that link to the buyer yourself; Stablevoy does not email it. Give a reference (for example "acme-october") whenever you can: the same price and reference return the same invoice instead of a second one. returnUrl is an https page the buyer goes back to after paying, on the store\'s own website (the domain set on the store); another domain fails with return_url_off_site, and a store without a website fails with return_url_without_website. expiresInMinutes, 15 to 10080, is how long the buyer has; left out, the store default applies. After expiresAt the payment page tells the buyer not to pay, and money that still arrives is marked paid_late. To change the price of an unpaid invoice, cancel it with cancel_invoice first. Check the result later with get_invoice. Pass store when several stores are connected. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Creates a Stablevoy invoice the buyer pays in USDT or USDC and returns its payment link, checkoutUrl. ${NEEDS_FULL_KEY}`,
+    'Send the link to the buyer yourself; Stablevoy does not email it. Check the result later with get_invoice.',
+    'Price: amountUsd, or amount with currency when the merchant prices in another currency, for example "49.99" and "EUR". It is turned into US dollars once, at creation, with the rate the merchant set or the ECB reference rate (a currency the store added itself always has the merchant\'s rate). The invoice shows both in price.',
+    `Reference: give one whenever you can, for example "acme-october". The same price and reference return the same invoice instead of a second one. ${REFERENCE_RULE}`,
+    'Time to pay: expiresInMinutes, or the store default. After expiresAt the payment page tells the buyer not to pay, and money that still arrives is marked paid_late.',
+    'returnUrl must be on the website of the store; another domain gives return_url_off_site, a store without a website return_url_without_website.',
+    'To change the price of an unpaid invoice, cancel it with cancel_invoice first.',
+    'With a key of the login a store takes up to 500 new invoices in 24 hours. Pass store when several stores are connected.',
+    ERRORS,
+  );
   readonly input = {
     amountUsd: z.string().optional().describe('Price in US dollars as a decimal string, for example "250" or "19.99". Leave it out when you give amount and currency.'),
     amount: z.string().optional().describe('Price in currency as a decimal string, for example "49.99" for EUR or "1500" for JPY. Goes with currency, instead of amountUsd.'),
@@ -26,7 +36,7 @@ export class CreateInvoiceTool implements Tool {
       .regex(CURRENCY_CODE_SHAPE)
       .optional()
       .describe('Code of amount: a currency such as "EUR", or one the store added itself, such as "COINS". Another code gives currency_not_supported with the list of the store.'),
-    reference: z.string().min(1).max(200).optional().describe('Your reference for this invoice, sent back in webhooks, 1 to 200 characters.'),
+    reference: z.string().min(1).max(200).optional().describe('The reference of the merchant for this invoice, sent back in webhooks, 1 to 200 characters.'),
     returnUrl: z.url().max(2048).optional().describe('https address on the store website the buyer returns to after paying.'),
     expiresInMinutes: z
       .number()

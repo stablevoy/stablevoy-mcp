@@ -1,6 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { ANY_STORE, ERRORS, lines, NEEDS_READ_KEY, outsideText } from './DescriptionParts.js';
 import { refundIdArgument } from './RefundIdArgument.js';
 import { refundView } from './RefundView.js';
 import { storeArgument } from './StoreArgument.js';
@@ -12,8 +13,19 @@ import { toolResult } from './ToolResult.js';
 export class GetRefundTool implements Tool {
   readonly name = 'get_refund';
   readonly title = 'Read a refund';
-  readonly description =
-    'Gets one refund by its id, while list_refunds gives all refunds of an invoice with what is left to refund. Needs a store key (npx stablevoy-mcp login). It only reads. No tool sends money. The answer is the store name and the refund. It has the status, network, token and amount as a decimal of the token. It has the reason, the buyer address and how it was given, and an address refused by sanctions screening. senders are the payout wallets the transfer must come from. transfer is the transfer once seen, with its explorer link. Then come the dates. awaiting_address means the buyer has not given a wallet yet. awaiting_transfer means the merchant now sends the exact amount from a payout wallet in the Stablevoy dashboard. confirming means the transfer was seen and waits for confirmations. Without store every connected store is asked. An id no store has gives not_found. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Gets one refund by its id, with its status, amount and addresses. ${NEEDS_READ_KEY}`,
+    'For all refunds of an invoice and what is left to refund use list_refunds. No tool sends money: the merchant does it in the Stablevoy dashboard.',
+    'Statuses while it is open: awaiting_address, the buyer has not given a wallet yet; awaiting_transfer, the merchant now sends the exact amount from a payout wallet; confirming, the transfer was seen and waits for confirmations. Then completed or cancelled.',
+    'network, token, amount: what to send, the amount as a decimal of the token.',
+    'refundAddress and addressSource: the wallet for the refund and who gave it. addressRefusal: an address refused by sanctions screening.',
+    'paidFrom: the wallets that paid the invoice. Tell the merchant when refundAddress is not one of them.',
+    'linkReplacement: when the buyer link was last replaced and by which key.',
+    'senders: the payout wallets the transfer must come from. sent: the last transaction sent from the dashboard. transfer: the one seen on chain, with its explorer link.',
+    outsideText('reason'),
+    ANY_STORE,
+    ERRORS,
+  );
   readonly input = { refundId: refundIdArgument, store: storeArgument };
   readonly annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 

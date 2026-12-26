@@ -2,6 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { ANY_STORE, ERRORS, lines, NEEDS_READ_KEY, outsideText } from './DescriptionParts.js';
 import { refundableView, refundView } from './RefundView.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
@@ -12,8 +13,15 @@ import { toolResult } from './ToolResult.js';
 export class ListRefundsTool implements Tool {
   readonly name = 'list_refunds';
   readonly title = 'List the refunds of an invoice';
-  readonly description =
-    'Lists every refund of one invoice, oldest first, and what can still be refunded on each network and token. Needs a store key (npx stablevoy-mcp login). Each refund has its status, amount in token units as a decimal, the buyer address once given, the transfer once seen, and its dates. A status is awaiting_address, awaiting_transfer, confirming, completed or cancelled. The remaining amount already leaves out completed and open refunds. All refunds come back at once, there is no paging. It only reads. Without store every connected store is asked, and an invoice no store has gives not_found. Use get_refund for one refund by its id and create_refund to start a new one. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Lists every refund of one invoice, oldest first, and what can still be refunded on each network and token. ${NEEDS_READ_KEY}`,
+    'Use get_refund for one refund by its id and create_refund to start a new one.',
+    'Each refund has the fields of get_refund. A status is awaiting_address, awaiting_transfer, confirming, completed or cancelled.',
+    'remaining is what is left after the completed and the open refunds. All refunds come back at once, there is no paging.',
+    outsideText('reason'),
+    ANY_STORE,
+    ERRORS,
+  );
   readonly input = { invoiceId: z.uuid().describe('The invoice id, from list_invoices or get_invoice.'), store: storeArgument };
   readonly annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 

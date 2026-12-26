@@ -8,9 +8,11 @@ import { configFrom } from './config/Config.js';
 import { McpConfigError } from './config/McpConfigError.js';
 import { configDir } from './credentials/ConfigDir.js';
 import { CredentialStore } from './credentials/CredentialStore.js';
+import { ProfileLock } from './credentials/ProfileLock.js';
 import { DocsFetcher } from './docs/DocsFetcher.js';
 import { DocsLibrary } from './docs/DocsLibrary.js';
 import { systemBrowserOpener } from './login/BrowserOpener.js';
+import { terminalConfirm } from './login/Confirm.js';
 import { sdkKeyRevoker } from './login/KeyRevoker.js';
 import { LOGIN_TIMEOUT_MS, LoginCommand } from './login/LoginCommand.js';
 import { LogoutCommand } from './login/LogoutCommand.js';
@@ -25,7 +27,8 @@ const userAgentSuffix = `stablevoy-mcp/${VERSION}`;
 
 try {
   const config = configFrom(process.env);
-  const credentials = new CredentialStore(configDir(process.env, process.platform, homedir()));
+  const folder = configDir(process.env, process.platform, homedir());
+  const credentials = new CredentialStore(folder, config.apiUrl);
   const revoke = sdkKeyRevoker({ baseUrl: config.apiUrl, userAgentSuffix });
   const docs = new DocsLibrary({ fetcher: new DocsFetcher({ fetch: globalThis.fetch, now: Date.now }), siteUrl: config.siteUrl, apiUrl: config.apiUrl });
   const cli = new Cli({
@@ -33,12 +36,14 @@ try {
     version: VERSION,
     hostname: hostname(),
     credentials,
+    lock: new ProfileLock(folder),
     login: new LoginCommand({
       credentials,
       connect: StablevoyConnect.create({ baseUrl: config.apiUrl, userAgentSuffix }),
       revoke,
       listen: () => LoopbackListener.start(config.loginDoneUrl),
       openBrowser: systemBrowserOpener(process.platform),
+      confirm: terminalConfirm(process.stdin, process.stderr),
       connectUrl: config.connectUrl,
       out,
       timeoutMs: LOGIN_TIMEOUT_MS,

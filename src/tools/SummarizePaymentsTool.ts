@@ -1,21 +1,16 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { SummaryPeriod, type InvoiceSummary, type InvoiceSummaryInput, type SummaryPeriodName } from 'stablevoy';
-import { z } from 'zod';
+import type { InvoiceSummary, InvoiceSummaryInput } from 'stablevoy';
 import type { StoreClient } from '../stores/StoreClient.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
 import { usdOf, usdOfMicros } from './AmountUsd.js';
+import { ERRORS, lines, NEEDS_READ_KEY, PERIOD_RULE } from './DescriptionParts.js';
+import { periodArguments, periodInputOf, periodRefusal, type PeriodArgs } from './PeriodArguments.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
 import { toolError } from './ToolError.js';
 import { toolResult } from './ToolResult.js';
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const PERIODS = Object.values(SummaryPeriod) as [SummaryPeriodName, ...SummaryPeriodName[]];
-
-interface SummaryArgs {
-  period?: SummaryPeriodName;
-  createdFrom?: string;
-  createdTo?: string;
+interface SummaryArgs extends PeriodArgs {
   store?: string;
 }
 
@@ -33,12 +28,17 @@ interface Totals {
 export class SummarizePaymentsTool implements Tool {
   readonly name = 'summarize_payments';
   readonly title = 'Sum up invoices and payments for a period';
-  readonly description =
-    'Sums up the invoices created in a period, instead of paging through list_invoices. Needs a store key (npx stablevoy-mcp login). It returns how many invoices are in each status, invoicedUsd (cancelled and expired left out), receivedUsd (confirmed payments that passed sanctions screening), the money per network and token, and shortfallInvoices with shortfallUsd: how many paid invoices were accepted below their amount under the underpayment tolerance of the store and by how much in total. Pass either period or both createdFrom and createdTo as UTC days. A period together with dates, or only one of the two dates, is refused. One call covers at most 92 days; ask for a year in four quarters. Without store and with several stores you get one summary per store plus a total. Use list_invoices to see the invoices themselves. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Sums up the invoices created in a period, instead of paging through list_invoices. ${NEEDS_READ_KEY}`,
+    'Use list_invoices to see the invoices themselves.',
+    `${PERIOD_RULE} Ask for a year in four quarters.`,
+    'invoicedUsd: cancelled and expired invoices left out. receivedUsd: confirmed payments that passed sanctions screening, also per network and token. Invoices are counted per status.',
+    'shortfallInvoices and shortfallUsd: how many paid invoices were accepted below their amount under the underpayment tolerance, and by how much in total.',
+    'With several stores and no store argument the answer has one summary per store plus a total.',
+    ERRORS,
+  );
   readonly input = {
-    period: z.enum(PERIODS).optional().describe('A ready-made range of UTC days ending today. Leave out when giving dates.'),
-    createdFrom: z.string().regex(DAY).optional().describe('First UTC day, YYYY-MM-DD, with createdTo.'),
-    createdTo: z.string().regex(DAY).optional().describe('Last UTC day, YYYY-MM-DD, included.'),
+    ...periodArguments,
     store: storeArgument,
   };
   readonly annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
@@ -46,8 +46,8 @@ export class SummarizePaymentsTool implements Tool {
   constructor(private readonly stores: StoreDirectory) {}
 
   async run(args: SummaryArgs): Promise<CallToolResult> {
-    const input = SummarizePaymentsTool.inputOf(args);
-    if (input === null) return { content: [{ type: 'text', text: 'Pass either period or both createdFrom and createdTo.' }], isError: true };
+    const input = periodInputOf(args);
+    if (input === null) return periodRefusal();
     try {
       const [head, ...others] = await this.stores.targets(args.store);
       const [first, ...rest] = await Promise.all([SummarizePaymentsTool.summaryOf(head, input), ...others.map((client) => SummarizePaymentsTool.summaryOf(client, input))]);
@@ -61,14 +61,6 @@ export class SummarizePaymentsTool implements Tool {
     } catch (error) {
       return toolError(error, args.store ?? null);
     }
-  }
-
-  /** A period alone or both days; any other mix is refused before the API is called. */
-  private static inputOf(args: SummaryArgs): InvoiceSummaryInput | null {
-    const { period, createdFrom, createdTo } = args;
-    if (period !== undefined && createdFrom === undefined && createdTo === undefined) return { period };
-    if (period === undefined && createdFrom !== undefined && createdTo !== undefined) return { createdFrom, createdTo };
-    return null;
   }
 
   private static async summaryOf(client: StoreClient, input: InvoiceSummaryInput): Promise<{ store: string; summary: InvoiceSummary }> {

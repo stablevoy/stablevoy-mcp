@@ -9,7 +9,8 @@ export type LoginResult = 'connected' | 'failed';
  * Waits on 127.0.0.1 only, on a free port, for the one browser redirect that carries the code and the expected state
  * (RFC 8252, spec SPEC-mcp-server 10.2). The browser request that brought the code is held until the login knows its
  * result, then sent on to the result page of the site (spec SPEC-mcp-login-done-page 2.2). A callback with the wrong
- * state goes to the "mismatch" result and the login keeps waiting; any other path is a 404.
+ * state goes to the "mismatch" result and the login keeps waiting; any other path, a malformed one
+ * and a request that names another host are a 404.
  */
 export class LoopbackListener {
   private held: ServerResponse | null = null;
@@ -42,9 +43,9 @@ export class LoopbackListener {
         reject(new LoginTimeout(`No approval arrived within ${Math.round(timeoutMs / 60_000)} minutes. Run npx stablevoy-mcp login again.`));
       }, timeoutMs);
       this.server.on('request', (request: IncomingMessage, response: ServerResponse) => {
-        // A server request always has its path in url.
-        const url = new URL(String(request.url), this.returnUrl);
-        if (request.method !== 'GET' || url.pathname !== '/callback') {
+        // A server request always has its path in url; URL.parse gives null for one such as //.
+        const url = URL.parse(String(request.url), this.returnUrl);
+        if (url === null || request.method !== 'GET' || url.pathname !== '/callback' || request.headers.host !== new URL(this.returnUrl).host) {
           response.writeHead(404, { connection: 'close' }).end();
           return;
         }

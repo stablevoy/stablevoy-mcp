@@ -2,6 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import type { StoreClient } from '../stores/StoreClient.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { ERRORS, lines, NEEDS_READ_KEY, outsideText } from './DescriptionParts.js';
 import { storeArgument } from './StoreArgument.js';
 import { subscriptionView } from './SubscriptionView.js';
 import type { Tool } from './Tool.js';
@@ -20,8 +21,14 @@ interface ListArgs {
 export class ListSubscriptionsTool implements Tool {
   readonly name = 'list_subscriptions';
   readonly title = 'List subscriptions';
-  readonly description =
-    'Lists subscriptions newest first, to find one when you have no id. Needs a store key (npx stablevoy-mcp login). The filters are optional and combine. Each call returns one page per store: its name, the subscriptions and nextCursor. For the next page pass nextCursor as cursor with the same store. No match is an empty list. It only reads. The shop creates and cancels subscriptions through the API or in the dashboard. Use get_subscription for the billing periods of one subscription. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Lists subscriptions newest first, to find one when you have no id. ${NEEDS_READ_KEY}`,
+    'Use get_subscription for the billing periods of one subscription. The shop creates and cancels subscriptions through the API or in the dashboard.',
+    'The filters are optional and combine.',
+    'The answer is one page per store: its name, the subscriptions and nextCursor. For the next page pass nextCursor as cursor with the same store. No match is an empty list.',
+    outsideText('reference'),
+    ERRORS,
+  );
   readonly input = {
     status: z.enum(['active', 'past_due', 'cancelled', 'ended']).optional().describe('active, past_due (a period went unpaid), cancelled or ended.'),
     externalReference: z.string().min(1).max(200).optional().describe('The reference the shop gave the subscription, matched exactly.'),

@@ -3,6 +3,7 @@ import type { Stablevoy } from 'stablevoy';
 import type { Config } from '../config/Config.js';
 import { McpConfigError } from '../config/McpConfigError.js';
 import type { CredentialStore } from '../credentials/CredentialStore.js';
+import type { ProfileLock } from '../credentials/ProfileLock.js';
 import type { DocsLibrary } from '../docs/DocsLibrary.js';
 import type { LoginCommand } from '../login/LoginCommand.js';
 import type { LogoutCommand } from '../login/LogoutCommand.js';
@@ -25,6 +26,8 @@ export interface CliDeps {
   readonly version: string;
   readonly hostname: string;
   readonly credentials: CredentialStore;
+  /** Held by every command that changes a profile. */
+  readonly lock: ProfileLock;
   readonly login: LoginCommand;
   readonly logout: LogoutCommand;
   readonly stores: StoresCommand;
@@ -48,19 +51,21 @@ export class Cli {
   async run(argv: readonly string[]): Promise<number> {
     try {
       const command = parseArguments(argv);
-      const profile = (p: string | null): string => p ?? this.deps.config.profile;
+      if (command.kind === 'help') {
+        this.deps.out(USAGE);
+        return 0;
+      }
+      for (const notice of this.deps.config.addressNotices) this.deps.out(notice);
+      const profile = command.kind === 'serve' ? this.deps.config.profile : (command.profile ?? this.deps.config.profile);
       switch (command.kind) {
-        case 'help':
-          this.deps.out(USAGE);
-          return 0;
         case 'login':
-          return await this.deps.login.run(profile(command.profile), command.name ?? this.deps.hostname.slice(0, 40));
+          return await this.deps.lock.hold(profile, () => this.deps.login.run(profile, command.name ?? this.deps.hostname.slice(0, 40)));
         case 'logout':
-          return await this.deps.logout.run(profile(command.profile));
+          return await this.deps.lock.hold(profile, () => this.deps.logout.run(profile));
         case 'stores':
-          return await this.deps.stores.list(profile(command.profile));
+          return await this.deps.stores.list(profile);
         case 'stores-remove':
-          return await this.deps.stores.remove(profile(command.profile), command.store);
+          return await this.deps.lock.hold(profile, () => this.deps.stores.remove(profile, command.store));
         case 'serve': {
           const stores = await this.storeClients();
           const signedIn = stores !== null;

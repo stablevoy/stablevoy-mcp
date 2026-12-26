@@ -8,5 +8,7 @@ export interface StoredKey {
 /** What a profile file holds. */
 export interface ProfileCredentials {
   readonly label: string;
+  /** The wallet the merchant signs in with; null in a file of 0.14.1 or earlier. */
+  readonly loginAddress: string | null;
   readonly keys: readonly StoredKey[];
 }

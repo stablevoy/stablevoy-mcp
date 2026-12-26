@@ -31,6 +31,8 @@ const HINTS: Readonly<Record<string, string>> = {
   refund_address_already_set: 'The buyer already gave the address, so the refund has no link to replace; call get_refund. Do not retry.',
   invalid_export_period: 'Give createdFrom and createdTo as YYYY-MM-DD, at most 366 days apart.',
   export_too_large: 'The period has more than 100,000 rows. Export it in shorter parts.',
+  api_key_read_only: 'The merchant approved this computer for reading only. The merchant makes the change in the dashboard, or runs npx stablevoy-mcp login again and chooses full access. Do not retry.',
+  assistant_key_not_allowed: 'This is left to the merchant or the shop. Do not retry.',
   conflict: 'The same price and reference were used before with other parameters, or the invoice changed at the same moment; call get_invoice or list_invoices to see it, or use another reference.',
 };
 

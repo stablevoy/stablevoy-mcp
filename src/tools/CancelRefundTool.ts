@@ -1,6 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { ANY_STORE, ERRORS, lines, NEEDS_FULL_KEY } from './DescriptionParts.js';
 import { refundIdArgument } from './RefundIdArgument.js';
 import { refundView } from './RefundView.js';
 import { storeArgument } from './StoreArgument.js';
@@ -12,8 +13,14 @@ import { toolResult } from './ToolResult.js';
 export class CancelRefundTool implements Tool {
   readonly name = 'cancel_refund';
   readonly title = 'Cancel a refund';
-  readonly description =
-    'Cancels a refund before its transfer was seen on chain, for example when it was made by mistake or the buyer gave up. Needs a store key (npx stablevoy-mcp login). The buyer link stops working and the amount can be refunded again with create_refund. It works only while the status is awaiting_address or awaiting_transfer. A refund whose transfer was seen, or one already completed or cancelled, gives refund_not_cancellable and stays as it is. Cancelling never takes back money that was already sent. Without store every connected store is tried, and an id no store has gives not_found. Use get_refund first if you are not sure of the status. On success the answer is the store name and the refund, now cancelled with cancelledAt. Errors come with their code and what to do, such as rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Cancels a refund before its transfer was seen on chain, for example when it was made by mistake or the buyer gave up. ${NEEDS_FULL_KEY}`,
+    'Use get_refund first if you are not sure of the status. If the merchant may have sent the money already, ask before you cancel: cancelling never takes it back.',
+    'The answer is the store name and the refund, now cancelled with cancelledAt. The buyer link stops working and the amount can be refunded again with create_refund.',
+    'Works only in awaiting_address and awaiting_transfer; any other status gives refund_not_cancellable and the refund stays as it is.',
+    ANY_STORE,
+    ERRORS,
+  );
   readonly input = { refundId: refundIdArgument, store: storeArgument };
   readonly annotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
 

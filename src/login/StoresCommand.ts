@@ -26,11 +26,12 @@ export class StoresCommand {
       this.deps.out(matches.length > 1 ? `Several stores are named "${store}": pass the store id.` : `Profile ${profile} has no store "${store}". See npx stablevoy-mcp stores.`);
       return 1;
     }
-    if ((await revokeKeys([match], this.deps.revoke, this.deps.out)).length > 0) return 1;
+    const { failed, refused } = await revokeKeys([match], this.deps.revoke, this.deps.out);
+    if (failed.length > 0) return 1;
     const rest = saved.keys.filter((k) => k !== match);
     if (rest.length === 0) await this.deps.credentials.remove(profile);
-    else await this.deps.credentials.write(profile, { label: saved.label, keys: rest });
-    this.deps.out(`Removed "${match.storeName}": its key is revoked.`);
+    else await this.deps.credentials.write(profile, { ...saved, keys: rest });
+    this.deps.out(refused.length === 0 ? `Removed "${match.storeName}": its key is revoked.` : `Removed "${match.storeName}" from this computer.`);
     return 0;
   }
 }

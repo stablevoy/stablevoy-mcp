@@ -1,20 +1,15 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { SummaryPeriod, type CheckoutFunnel, type InvoiceSummaryInput, type SummaryPeriodName } from 'stablevoy';
-import { z } from 'zod';
+import type { CheckoutFunnel, InvoiceSummaryInput } from 'stablevoy';
 import type { StoreClient } from '../stores/StoreClient.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
+import { ERRORS, lines, NEEDS_READ_KEY, PERIOD_RULE } from './DescriptionParts.js';
+import { periodArguments, periodInputOf, periodRefusal, type PeriodArgs } from './PeriodArguments.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
 import { toolError } from './ToolError.js';
 import { toolResult } from './ToolResult.js';
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const PERIODS = Object.values(SummaryPeriod) as [SummaryPeriodName, ...SummaryPeriodName[]];
-
-interface FunnelArgs {
-  period?: SummaryPeriodName;
-  createdFrom?: string;
-  createdTo?: string;
+interface FunnelArgs extends PeriodArgs {
   store?: string;
 }
 
@@ -30,12 +25,18 @@ interface Counts {
 export class GetCheckoutFunnelTool implements Tool {
   readonly name = 'get_checkout_funnel';
   readonly title = 'Read where buyers stop on the payment page';
-  readonly description =
-    'Gets where buyers stop on the payment page for the invoices created in a period. Needs a store key (npx stablevoy-mcp login). It counts invoices, not visits: how many were opened (on the hosted page or in the widget), had the network or token changed, had the details copied, started a wallet, were refused or failed in the wallet, had a transaction sent, had it fail on the network (tx_failed), saw a payment (detected) and were paid. Nothing about the buyer is kept. A buyer who pays from another device skips page steps, so read it as a guide. Pass either period or both createdFrom and createdTo as UTC days, at most 92 days per call. A period together with dates, or only one date, is refused. Without store and with several stores you get one funnel per store plus a total. Use get_checkout_trail for the steps of one invoice and summarize_payments for the money. The API allows 30 calls a minute per store. A failure comes back as an error with its code and what to do, for example rate_limited with the seconds to wait.';
+  readonly description = lines(
+    `Gets where buyers stop on the payment page for the invoices created in a period. ${NEEDS_READ_KEY}`,
+    'Use get_checkout_trail for the steps of one invoice and summarize_payments for the money.',
+    PERIOD_RULE,
+    'With one store the answer has store, createdFrom, createdTo and the counts. With several stores and no store argument it has stores, one such entry per store, and total with createdFrom, createdTo and the counts of all.',
+    'The counts are invoices, not visits: invoices (created), steps (how many reached each step: opened, option_changed, details_copied, wallet_started, wallet_rejected, wallet_failed, tx_sent, tx_failed), openedOn (page or widget), detected (a payment was seen) and paid.',
+    'A buyer who pays from another device skips page steps, so read it as a guide. Nothing about the buyer is kept.',
+    'Up to 30 calls a minute per store.',
+    ERRORS,
+  );
   readonly input = {
-    period: z.enum(PERIODS).optional().describe('A ready-made range of UTC days ending today. Leave out when giving dates.'),
-    createdFrom: z.string().regex(DAY).optional().describe('First UTC day, YYYY-MM-DD, with createdTo.'),
-    createdTo: z.string().regex(DAY).optional().describe('Last UTC day, YYYY-MM-DD, included.'),
+    ...periodArguments,
     store: storeArgument,
   };
   readonly annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
@@ -43,8 +44,8 @@ export class GetCheckoutFunnelTool implements Tool {
   constructor(private readonly stores: StoreDirectory) {}
 
   async run(args: FunnelArgs): Promise<CallToolResult> {
-    const input = GetCheckoutFunnelTool.inputOf(args);
-    if (input === null) return { content: [{ type: 'text', text: 'Pass either period or both createdFrom and createdTo.' }], isError: true };
+    const input = periodInputOf(args);
+    if (input === null) return periodRefusal();
     try {
       const [head, ...others] = await this.stores.targets(args.store);
       const [first, ...rest] = await Promise.all([GetCheckoutFunnelTool.funnelOf(head, input), ...others.map((client) => GetCheckoutFunnelTool.funnelOf(client, input))]);
@@ -57,14 +58,6 @@ export class GetCheckoutFunnelTool implements Tool {
     } catch (error) {
       return toolError(error, args.store ?? null);
     }
-  }
-
-  /** A period alone or both days; any other mix is refused before the API is called. */
-  private static inputOf(args: FunnelArgs): InvoiceSummaryInput | null {
-    const { period, createdFrom, createdTo } = args;
-    if (period !== undefined && createdFrom === undefined && createdTo === undefined) return { period };
-    if (period === undefined && createdFrom !== undefined && createdTo !== undefined) return { createdFrom, createdTo };
-    return null;
   }
 
   private static async funnelOf(client: StoreClient, input: InvoiceSummaryInput): Promise<{ store: string; funnel: CheckoutFunnel }> {
