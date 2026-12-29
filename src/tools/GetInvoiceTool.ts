@@ -4,6 +4,7 @@ import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
 import { ANY_STORE, ERRORS, lines, NEEDS_READ_KEY, outsideText } from './DescriptionParts.js';
 import type { InvoicePresenter } from './InvoicePresenter.js';
+import { noStoreHas } from './NoStoreHas.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
 import { toolError } from './ToolError.js';
@@ -37,7 +38,7 @@ export class GetInvoiceTool implements Tool {
   async run(args: { invoiceId: string; store?: string }): Promise<CallToolResult> {
     try {
       const found = await inOwningStore(this.stores, args.store, (client) => client.api.invoices.get(args.invoiceId));
-      if (found === null) return { content: [{ type: 'text', text: `not_found: no connected store has invoice ${args.invoiceId}.` }], isError: true };
+      if (found === null) return noStoreHas('invoice', args.invoiceId);
       const { client, result: invoice } = found;
       const view = await this.invoices.view(client.api, invoice);
       const store = (await client.identity()).name;

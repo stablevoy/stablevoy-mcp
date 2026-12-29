@@ -33,6 +33,7 @@ const HINTS: Readonly<Record<string, string>> = {
   export_too_large: 'The period has more than 100,000 rows. Export it in shorter parts.',
   api_key_read_only: 'The merchant approved this computer for reading only. The merchant makes the change in the dashboard, or runs npx stablevoy-mcp login again and chooses full access. Do not retry.',
   assistant_key_not_allowed: 'This is left to the merchant or the shop. Do not retry.',
+  webhook_not_configured: 'The store has no webhook URL. The merchant sets it in the Stablevoy dashboard. Do not retry.',
   conflict: 'The same price and reference were used before with other parameters, or the invoice changed at the same moment; call get_invoice or list_invoices to see it, or use another reference.',
 };
 

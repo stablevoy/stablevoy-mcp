@@ -15,6 +15,7 @@ import { GetInvoiceTool } from '../tools/GetInvoiceTool.js';
 import { GetRefundTool } from '../tools/GetRefundTool.js';
 import { GetStoreTool } from '../tools/GetStoreTool.js';
 import { GetSubscriptionTool } from '../tools/GetSubscriptionTool.js';
+import { GetWebhookEventTool } from '../tools/GetWebhookEventTool.js';
 import type { InvoicePresenter } from '../tools/InvoicePresenter.js';
 import { ListInvoicesTool } from '../tools/ListInvoicesTool.js';
 import { ListRefundsTool } from '../tools/ListRefundsTool.js';
@@ -25,6 +26,7 @@ import { ReissueRefundLinkTool } from '../tools/ReissueRefundLinkTool.js';
 import { SearchDocsTool } from '../tools/SearchDocsTool.js';
 import { SummarizePaymentsTool } from '../tools/SummarizePaymentsTool.js';
 import { SignedOutTool } from '../tools/SignedOutTool.js';
+import { TestWebhookTool, type Pause } from '../tools/TestWebhookTool.js';
 import type { Tool } from '../tools/Tool.js';
 import { NOT_SIGNED_IN } from './SignInNotice.js';
 
@@ -32,10 +34,9 @@ import { NOT_SIGNED_IN } from './SignInNotice.js';
  * Every tool (spec SPEC-mcp-prompts-resources 2). With a store key (stores set) the store tools work on its stores.
  * Without one they are still listed, wrapped in SignedOutTool, so they answer not_signed_in instead of calling the API;
  * the docs tools work either way and then say under each result how to sign in. Read-only mode
- * (STABLEVOY_MCP_READ_ONLY=true) does not register the writing tools at all: create_invoice, cancel_invoice, create_refund,
- * reissue_refund_link and cancel_refund.
+ * (STABLEVOY_MCP_READ_ONLY=true) does not register the tools that write at all.
  */
-export function toolsFor(stores: StoreClients | null, readOnly: boolean, docs: DocsLibrary, invoices: InvoicePresenter): Tool[] {
+export function toolsFor(stores: StoreClients | null, readOnly: boolean, docs: DocsLibrary, invoices: InvoicePresenter, pause: Pause): Tool[] {
   const directory: StoreDirectory = stores ?? new SignedOutStores();
   const reads: Tool[] = [
     new ListStoresTool(directory),
@@ -52,8 +53,9 @@ export function toolsFor(stores: StoreClients | null, readOnly: boolean, docs: D
     new GetRefundTool(directory),
     new ExportTransactionsTool(directory),
     new ExportInvoicesTool(directory),
+    new GetWebhookEventTool(directory),
   ];
-  const writes: Tool[] = [new CreateInvoiceTool(directory, invoices), new CancelInvoiceTool(directory, invoices), new CreateRefundTool(directory), new ReissueRefundLinkTool(directory), new CancelRefundTool(directory)];
+  const writes: Tool[] = [new CreateInvoiceTool(directory, invoices), new CancelInvoiceTool(directory, invoices), new CreateRefundTool(directory), new ReissueRefundLinkTool(directory), new CancelRefundTool(directory), new TestWebhookTool(directory, pause)];
   const storeTools = readOnly ? reads : [...reads, ...writes];
   const footer = stores === null ? NOT_SIGNED_IN : null;
   const docsTools: Tool[] = [new SearchDocsTool(docs, footer), new GetDocTool(docs, footer)];

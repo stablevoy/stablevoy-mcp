@@ -32,9 +32,9 @@ export class SummarizePaymentsTool implements Tool {
     `Sums up the invoices created in a period, instead of paging through list_invoices. ${NEEDS_READ_KEY}`,
     'Use list_invoices to see the invoices themselves.',
     `${PERIOD_RULE} Ask for a year in four quarters.`,
-    'invoicedUsd: cancelled and expired invoices left out. receivedUsd: confirmed payments that passed sanctions screening, also per network and token. Invoices are counted per status.',
+    'The answer has createdFrom, createdTo, invoices (count, byStatus), invoicedUsd, receivedUsd, shortfallUsd, shortfallInvoices and byNetwork; with several stores and no store argument, the same per store under stores and added up under total.',
+    'invoicedUsd leaves out cancelled and expired invoices. receivedUsd counts confirmed payments that passed sanctions screening.',
     'shortfallInvoices and shortfallUsd: how many paid invoices were accepted below their amount under the underpayment tolerance, and by how much in total.',
-    'With several stores and no store argument the answer has one summary per store plus a total.',
     ERRORS,
   );
   readonly input = {

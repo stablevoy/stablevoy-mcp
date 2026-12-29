@@ -13,16 +13,17 @@ import { fakeStablevoy, type Routes } from './support/FakeApi.js';
 import { defaultFiles, fakeDocs, LLMS_TXT, SITE } from './support/FakeSite.js';
 import { connectClient, partsWith, textOf } from './support/McpHarness.js';
 import { example } from './support/openApi.js';
+import { noPause } from './support/noPause.js';
 
 async function keyed(readOnly = false, routes: Routes = {}) {
   const { api, sent } = fakeStablevoy(routes);
   const stores = new StoreClients([new StoreClient(api, { id: 's1', name: 'Main' })]);
-  const { client, call } = await connectClient(createServer('stablevoy-mcp', '0.4.0', partsWith(toolsFor(stores, readOnly, fakeDocs().docs, new InvoicePresenter(SITE)), true), true));
+  const { client, call } = await connectClient(createServer('stablevoy-mcp', '0.4.0', partsWith(toolsFor(stores, readOnly, fakeDocs().docs, new InvoicePresenter(SITE), noPause), true), true));
   return { client, call, sent };
 }
 
 async function keyless(readOnly = false, docs = fakeDocs().docs) {
-  return connectClient(createServer('stablevoy-mcp', '0.4.0', partsWith(toolsFor(null, readOnly, docs, new InvoicePresenter(SITE)), false, docs), false));
+  return connectClient(createServer('stablevoy-mcp', '0.4.0', partsWith(toolsFor(null, readOnly, docs, new InvoicePresenter(SITE), noPause), false, docs), false));
 }
 
 const promptText = async (client: Awaited<ReturnType<typeof keyed>>['client'], name: string, args: Record<string, string> = {}) => {
@@ -43,7 +44,7 @@ describe('keyless server (spec SPEC-mcp-prompts-resources 2)', () => {
   it('lists every tool, and each store tool answers not_signed_in without calling the API', async () => {
     const { client, call } = await keyless();
     const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).toHaveLength(21);
+    expect(names).toHaveLength(23);
     const ID = '00000000-0000-4000-8000-000000000000';
     const argsOf: Record<string, Record<string, unknown>> = {
       get_invoice: { invoiceId: ID },
@@ -56,6 +57,7 @@ describe('keyless server (spec SPEC-mcp-prompts-resources 2)', () => {
       get_refund: { refundId: ID },
       reissue_refund_link: { refundId: ID },
       cancel_refund: { refundId: ID },
+      get_webhook_event: { eventId: ID },
       export_transactions: { createdFrom: '2026-11-01', createdTo: '2026-11-30' },
       export_invoices: { createdFrom: '2026-11-01', createdTo: '2026-11-30' },
     };
@@ -69,8 +71,8 @@ describe('keyless server (spec SPEC-mcp-prompts-resources 2)', () => {
   it('keeps the write tools out in read-only mode, with or without a key', async () => {
     for (const { client } of [await keyless(true), await keyed(true)]) {
       const names = (await client.listTools()).tools.map((t) => t.name);
-      for (const write of ['create_invoice', 'cancel_invoice', 'create_refund', 'reissue_refund_link', 'cancel_refund']) expect(names).not.toContain(write);
-      expect(names).toHaveLength(16);
+      for (const write of ['create_invoice', 'cancel_invoice', 'create_refund', 'reissue_refund_link', 'cancel_refund', 'test_webhook']) expect(names).not.toContain(write);
+      expect(names).toHaveLength(17);
     }
   });
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Composition root (excluded from unit coverage; scripts/smoke.js runs the built bin over stdio).
 import { homedir, hostname } from 'node:os';
+import { setTimeout as pause } from 'node:timers/promises';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { Stablevoy, StablevoyConnect } from 'stablevoy';
 import { Cli } from './cli/Cli.js';
@@ -53,6 +54,7 @@ try {
     docs,
     docsResources: new DocsResources(docs),
     invoices: new InvoicePresenter(config.siteUrl),
+    pause: (ms) => pause(ms),
     sdkFor: (apiKey) => Stablevoy.create({ apiKey, baseUrl: config.apiUrl, userAgentSuffix }),
     serve: (server) => server.connect(new StdioServerTransport()),
     out,

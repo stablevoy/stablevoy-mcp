@@ -2,6 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
 import { ANY_STORE, ERRORS, lines, NEEDS_FULL_KEY } from './DescriptionParts.js';
+import { noStoreHas } from './NoStoreHas.js';
 import { refundIdArgument } from './RefundIdArgument.js';
 import { refundView } from './RefundView.js';
 import { storeArgument } from './StoreArgument.js';
@@ -29,7 +30,7 @@ export class CancelRefundTool implements Tool {
   async run(args: { refundId: string; store?: string }): Promise<CallToolResult> {
     try {
       const found = await inOwningStore(this.stores, args.store, (client) => client.api.refunds.cancel(args.refundId));
-      if (found === null) return { content: [{ type: 'text', text: `not_found: no connected store has refund ${args.refundId}.` }], isError: true };
+      if (found === null) return noStoreHas('refund', args.refundId);
       const store = (await found.client.identity()).name;
       return toolResult(`Refund ${found.result.id} of store "${store}" is ${found.result.status}.`, { store, ...refundView(found.result) });
     } catch (error) {

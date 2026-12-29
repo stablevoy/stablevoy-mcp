@@ -24,8 +24,8 @@ export class ListSubscriptionsTool implements Tool {
   readonly description = lines(
     `Lists subscriptions newest first, to find one when you have no id. ${NEEDS_READ_KEY}`,
     'Use get_subscription for the billing periods of one subscription. The shop creates and cancels subscriptions through the API or in the dashboard.',
-    'The filters are optional and combine.',
-    'The answer is one page per store: its name, the subscriptions and nextCursor. For the next page pass nextCursor as cursor with the same store. No match is an empty list.',
+    'Without filters it lists every subscription; status and externalReference narrow the list and can be used together. Without store every connected store is read and gives its own page.',
+    'Each page has the name of the store, its subscriptions and nextCursor. To read on, pass nextCursor as cursor together with the same store. When nothing matches, the list is empty.',
     outsideText('reference'),
     ERRORS,
   );

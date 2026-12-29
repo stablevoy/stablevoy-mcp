@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.0
+
+See whether payment notifications reach the shop.
+
+- New tool test_webhook: sends a test event to the webhook URL of the store, waits up to 20 seconds and tells what the shop answered, with what a refusal usually means. Not offered in read-only mode.
+- New tool get_webhook_event: a webhook event by its id with every delivery attempt.
+- The error webhook_not_configured comes with what to do.
+- get_store names test_webhook for a shop whose deliveries fail.
+- Clearer descriptions of get_refund, get_subscription, export_transactions, list_subscriptions, summarize_payments and create_refund.
+- Needs the stablevoy SDK 2.4.0. The bundled OpenAPI snapshot is refreshed. Dev dependencies unchanged. Not taken: typescript 7 (major), typescript-eslint 8.79.0 (younger than 3 days).
+
 ## 0.15.0
 
 Security fixes and clearer tools. Updating is recommended.

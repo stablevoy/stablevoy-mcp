@@ -9,15 +9,16 @@ An MCP server for [Stablevoy](https://stablevoy.com), the non-custodial USDT and
 - "Bill Acme 250 dollars for the October work" gives a payment link.
 - "Has Acme paid?" gives the status and the transactions.
 - "What came in this week in the Main store?" gives the totals per network.
+- "Do payment notifications reach my shop?" sends a test webhook and tells what the shop answered.
 - "How do I verify a Stablevoy webhook in PHP?" answers from the documentation.
 
 It works with Claude Desktop, Claude Code, Cursor and any client that speaks the Model Context Protocol. It runs on your computer and talks only to the Stablevoy API.
 
 ## What it can and cannot do
 
-The server holds store API keys only. With them it can create invoices to receive money, cancel unpaid ones, start and cancel refunds, read your stores, invoices, refunds and subscriptions, export transactions and invoices as CSV, sum up a period and list transfers that matched no invoice. It also searches the public Stablevoy documentation, which needs no key. It cannot move funds, change your payout address, your webhooks, your limits, your keys or your stores: those need your wallet signature in the Stablevoy dashboard. Stablevoy never holds your money, so there is nothing to withdraw.
+The server holds store API keys only. With them it can create invoices to receive money, cancel unpaid ones, start and cancel refunds, read your stores, invoices, refunds and subscriptions, export transactions and invoices as CSV, sum up a period, list transfers that matched no invoice, send a test webhook to your shop and read how a webhook event was delivered. It also searches the public Stablevoy documentation, which needs no key. It cannot move funds, change your payout address, your webhooks, your limits, your keys or your stores: those need your wallet signature in the Stablevoy dashboard. Stablevoy never holds your money, so there is nothing to withdraw.
 
-So even an assistant tricked by a malicious web page or document can only create invoices that pay you, cancel an unpaid one (the buyer is told not to pay it and your shop gets the invoice.cancelled webhook), start or cancel a refund, and read your invoices. A refund it starts moves nothing: the money leaves only when you send it from your payout wallet in the dashboard, so check the order and the buyer address of every refund before you send it. Reading is the real exposure: invoice amounts and your references. Keep that in mind before you connect the server to an assistant that also reads untrusted content, or approve it read-only (below).
+So even an assistant tricked by a malicious web page or document can only create invoices that pay you, cancel an unpaid one (the buyer is told not to pay it and your shop gets the invoice.cancelled webhook), start or cancel a refund, send a test webhook to your own shop, and read your invoices. A refund it starts moves nothing: the money leaves only when you send it from your payout wallet in the dashboard, so check the order and the buyer address of every refund before you send it. Reading is the real exposure: invoice amounts and your references. Keep that in mind before you connect the server to an assistant that also reads untrusted content, or approve it read-only (below).
 
 Three more things to know when the assistant may write:
 
@@ -74,7 +75,7 @@ With no login and no `STABLEVOY_API_KEY` the server still starts and lists every
 There are two ways, and the first one is the stronger:
 
 - Choose "Read only" on the approval page of `npx stablevoy-mcp login`. The keys themselves can then only read: the API refuses every change with `api_key_read_only`, whoever uses the key.
-- Add `"STABLEVOY_MCP_READ_ONLY": "true"` to `env`: create_invoice, cancel_invoice, create_refund, reissue_refund_link and cancel_refund are then not offered at all. This limits the tools, not the key: an assistant that can also read files or run commands on this computer could use the saved key without them.
+- Add `"STABLEVOY_MCP_READ_ONLY": "true"` to `env`: create_invoice, cancel_invoice, create_refund, reissue_refund_link, cancel_refund and test_webhook are then not offered at all. This limits the tools, not the key: an assistant that can also read files or run commands on this computer could use the saved key without them.
 
 ## Change the stores
 
@@ -107,6 +108,8 @@ Adding a store always goes through the browser, since it needs your wallet. The 
 | cancel_refund | Cancels a refund whose transfer was not seen yet, so the amount can be refunded again. |
 | export_transactions | The payments and refunds of a period as CSV, with fees and transaction hashes, at most 366 days per call. |
 | export_invoices | The invoices created in a period as CSV, filtered by status and source, at most 366 days per call. |
+| test_webhook | Sends a test event to the webhook URL of a store, waits up to 20 seconds and tells what the shop answered, with the usual reason of a refusal (403: a firewall, CDN or country blocking). At most 10 an hour per store. A delivered test resumes a paused endpoint. |
+| get_webhook_event | A webhook event by id with every delivery attempt: the status the shop answered, the error, how long it took and when it is sent again. Read only. |
 | search_docs | Up to five matching sections of the Stablevoy documentation. No key needed. |
 | get_doc | One whole documentation page as Markdown, or `openapi` (every API endpoint) or `errors` (every error code with what to do). Only Stablevoy pages are read. No key needed. |
 
@@ -136,7 +139,7 @@ The public Stablevoy documentation as read-only resources, no key needed: every 
 | --- | --- |
 | STABLEVOY_API_KEY | One store key; when set, the login keys are not used. |
 | STABLEVOY_MCP_PROFILE | Which login profile to use, `default` by default. |
-| STABLEVOY_MCP_READ_ONLY | `true` leaves create_invoice, cancel_invoice, create_refund, reissue_refund_link and cancel_refund out. |
+| STABLEVOY_MCP_READ_ONLY | `true` leaves create_invoice, cancel_invoice, create_refund, reissue_refund_link, cancel_refund and test_webhook out. |
 | STABLEVOY_API_URL | The API, `https://api.stablevoy.com` by default. |
 | STABLEVOY_SITE_URL | The site the documentation tools read and the payment links open, `https://stablevoy.com` by default. Set it together with STABLEVOY_API_URL. |
 | STABLEVOY_CONNECT_URL | The approval page the login opens, `https://stablevoy.com/app/connect-app/` by default. |

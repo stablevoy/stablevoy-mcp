@@ -20,7 +20,7 @@ export class GetStoreTool implements Tool {
     'Invoice range and fee: invoiceRangeUsd is the range in effect, storeLimitsUsd and platformLimitsUsd are what it comes from. An account can have its own cap instead of the platform one. feeBps is the fee in hundredths of a percent.',
     'underpaymentTolerance: how much less than the amount due a new EVM invoice accepts, percent or maxUsd, whichever is smaller. Tron invoices always need the exact amount.',
     'Addresses: websiteUrl, defaultReturnUrl, webhookUrl.',
-    'webhookHealth: null without a webhook URL, else its status: active; failing after 10 failed attempts, with pausesAt; paused after 24 hours of failures, and new events wait until the merchant resumes it in the dashboard.',
+    'webhookHealth: null without a webhook URL, else its status: active; failing after 10 failed attempts, with pausesAt; paused after 24 hours of failures, and new events wait until the merchant resumes it in the dashboard. To see whether deliveries arrive and why not, use test_webhook.',
     'Without store it works only with one connected store; with several the error lists their names and ids. Each call makes three API requests, of 300 a minute from one address.',
     ERRORS,
   );

@@ -22,6 +22,7 @@ import { fakeStablevoy } from './support/FakeApi.js';
 import { connectClient, textOf } from './support/McpHarness.js';
 import { ACCOUNT, liveKey } from './support/keys.js';
 import { example } from './support/openApi.js';
+import { noPause } from './support/noPause.js';
 
 describe('command line', () => {
   it('reads every command and refuses anything unknown', () => {
@@ -67,6 +68,7 @@ describe('the CLI', () => {
       logout: Object.assign(new LogoutCommand({ credentials, revoke, out }), { run: (profile: string) => Promise.resolve((calls.push(`logout ${profile}`), 0)) }),
       stores: Object.assign(stores, { list: (profile: string) => Promise.resolve((calls.push(`stores ${profile}`), 0)), remove: (profile: string, store: string) => Promise.resolve((calls.push(`remove ${profile} ${store}`), 0)) }),
       invoices: new InvoicePresenter(config.siteUrl),
+      pause: noPause,
       sdkFor: (apiKey) => fakeStablevoy({ 'GET /v1/store': () => ({ status: 200, body: { ...example('GET', '/v1/store', 200), id: apiKey, name: `Store ${apiKey}` } }) }, apiKey).api,
       serve: (server) => {
         served.push(server);
@@ -104,7 +106,7 @@ describe('the CLI', () => {
     expect(await new Cli(deps()).run([])).toBe(0);
     expect(lines.pop()).toBe('No Stablevoy key: the store tools answer not_signed_in, the documentation works. Run npx stablevoy-mcp login, or set STABLEVOY_API_KEY in the MCP client config.');
     const keyless = await connectClient(served.shift() as McpServer);
-    expect((await keyless.client.listTools()).tools.map((t) => t.name).sort()).toEqual(['cancel_invoice', 'cancel_refund', 'create_invoice', 'create_refund', 'export_invoices', 'export_transactions', 'get_checkout_funnel', 'get_checkout_trail', 'get_doc', 'get_invoice', 'get_refund', 'get_store', 'get_subscription', 'list_invoices', 'list_refunds', 'list_stores', 'list_subscriptions', 'list_unmatched_transfers', 'reissue_refund_link', 'search_docs', 'summarize_payments']);
+    expect((await keyless.client.listTools()).tools.map((t) => t.name).sort()).toEqual(['cancel_invoice', 'cancel_refund', 'create_invoice', 'create_refund', 'export_invoices', 'export_transactions', 'get_checkout_funnel', 'get_checkout_trail', 'get_doc', 'get_invoice', 'get_refund', 'get_store', 'get_subscription', 'get_webhook_event', 'list_invoices', 'list_refunds', 'list_stores', 'list_subscriptions', 'list_unmatched_transfers', 'reissue_refund_link', 'search_docs', 'summarize_payments', 'test_webhook']);
     expect(keyless.client.getInstructions()).toBe(`${SERVER_INSTRUCTIONS} ${NOT_SIGNED_IN}`);
     expect(textOf(await keyless.call('search_docs', { query: 'create store' }))).toContain(NOT_SIGNED_IN);
     expect(textOf(await keyless.call('get_doc', { path: '/mcp.md' })).endsWith(`\n${NOT_SIGNED_IN}\n`)).toBe(true);

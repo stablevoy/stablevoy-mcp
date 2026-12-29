@@ -1,9 +1,10 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { NotFoundError, WalletConnection, WalletFailureReason, type CheckoutTrail } from 'stablevoy';
+import { WalletConnection, WalletFailureReason, type CheckoutTrail } from 'stablevoy';
 import { z } from 'zod';
-import type { StoreClient } from '../stores/StoreClient.js';
+import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
 import { ANY_STORE, ERRORS, lines, NEEDS_READ_KEY } from './DescriptionParts.js';
+import { noStoreHas } from './NoStoreHas.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
 import { toolError } from './ToolError.js';
@@ -30,15 +31,12 @@ export class GetCheckoutTrailTool implements Tool {
 
   async run(args: { invoiceId: string; store?: string }): Promise<CallToolResult> {
     try {
-      const candidates = args.store === undefined && this.stores.several ? this.stores.all : [await this.stores.resolve(args.store)];
-      for (const client of candidates) {
-        const trail = await GetCheckoutTrailTool.find(client, args.invoiceId);
-        if (trail === null) continue;
-        const store = (await client.identity()).name;
-        const line = `Invoice ${trail.invoiceId} of store "${store}": ${trail.steps.length} step${trail.steps.length === 1 ? '' : 's'}${GetCheckoutTrailTool.ending(trail)}.`;
-        return toolResult(line, { store, invoiceId: trail.invoiceId, steps: trail.steps.map((s) => ({ ...s, at: s.at.toISOString() })) });
-      }
-      return { content: [{ type: 'text', text: `not_found: no connected store has invoice ${args.invoiceId}.` }], isError: true };
+      const found = await inOwningStore(this.stores, args.store, (client) => client.api.invoices.checkoutTrail(args.invoiceId));
+      if (found === null) return noStoreHas('invoice', args.invoiceId);
+      const trail = found.result;
+      const store = (await found.client.identity()).name;
+      const line = `Invoice ${trail.invoiceId} of store "${store}": ${trail.steps.length} step${trail.steps.length === 1 ? '' : 's'}${GetCheckoutTrailTool.ending(trail)}.`;
+      return toolResult(line, { store, invoiceId: trail.invoiceId, steps: trail.steps.map((s) => ({ ...s, at: s.at.toISOString() })) });
     } catch (error) {
       return toolError(error, args.store ?? null);
     }
@@ -48,14 +46,5 @@ export class GetCheckoutTrailTool implements Tool {
     const last = trail.steps.at(-1);
     if (last === undefined) return '';
     return `, last ${last.step}${last.reason === null ? '' : ` (${last.reason})`}`;
-  }
-
-  private static async find(client: StoreClient, invoiceId: string): Promise<CheckoutTrail | null> {
-    try {
-      return await client.api.invoices.checkoutTrail(invoiceId);
-    } catch (error) {
-      if (error instanceof NotFoundError) return null;
-      throw error;
-    }
   }
 }

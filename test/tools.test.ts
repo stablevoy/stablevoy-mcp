@@ -1,39 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { InvoiceStatus, TransportError, UnexpectedResponseError, WalletConnection, WalletFailureReason } from 'stablevoy';
-import { createServer, SERVER_INSTRUCTIONS } from '../src/server/ServerFactory.js';
-import { toolsFor } from '../src/server/toolsFor.js';
+import { SERVER_INSTRUCTIONS } from '../src/server/ServerFactory.js';
 import { StoreClient } from '../src/stores/StoreClient.js';
 import { StoreClients } from '../src/stores/StoreClients.js';
 import { centsOf, decimalOf, minorUnitsOf, tokenAmountOf, usdOf, usdOfMicros } from '../src/tools/AmountUsd.js';
 import { idempotencyKeyOf } from '../src/tools/IdempotencyKey.js';
-import { InvoicePresenter } from '../src/tools/InvoicePresenter.js';
 import { errorText } from '../src/tools/ToolError.js';
-import { fakeStablevoy, problem, type Routes } from './support/FakeApi.js';
-import { connectClient, textOf, partsWith } from './support/McpHarness.js';
-import { fakeDocs } from './support/FakeSite.js';
+import { fakeStablevoy, problem } from './support/FakeApi.js';
+import { textOf } from './support/McpHarness.js';
 import { example } from './support/openApi.js';
+import { serverWith, storeRoutes } from './support/StoreServer.js';
 
 const INVOICE = '7c3360b5-e8cc-4775-8a13-7324d4f1296e';
 /** The store currency list is read by the store id, which the SDK takes only as a UUID. */
 const STORE = '0b8f0f0e-1c55-4a52-9d0e-6f1a6b1f7a11';
 const CURRENCIES = `GET /v1/stores/${STORE}/currencies`;
 const currencies = () => ({ status: 200, body: example('GET', '/v1/stores/{storeId}/currencies', 200) });
-
-function storeRoutes(name: string, id: string, extra: Routes = {}): Routes {
-  return {
-    'GET /v1/store': () => ({ status: 200, body: { ...example('GET', '/v1/store', 200), id, name } }),
-    'GET /v1/limits': () => ({ status: 200, body: example('GET', '/v1/limits', 200) }),
-    'GET /v1/pricing': () => ({ status: 200, body: example('GET', '/v1/pricing', 200) }),
-    ...extra,
-  };
-}
-
-async function serverWith(stores: { routes: Routes; known?: { id: string; name: string } }[], readOnly = false) {
-  const fakes = stores.map((s) => fakeStablevoy(s.routes));
-  const clients = new StoreClients(fakes.map((f, i) => new StoreClient(f.api, stores[i]?.known ?? null)));
-  const { client, call } = await connectClient(createServer('stablevoy-mcp', '0.1.0', partsWith(toolsFor(clients, readOnly, fakeDocs().docs, new InvoicePresenter('https://stablevoy.com')), true), true));
-  return { client, call, fakes };
-}
 
 describe('amounts and idempotency', () => {
   it('turns dollar strings into cents exactly and back', () => {
@@ -62,8 +44,8 @@ describe('the MCP server (spec SPEC-mcp-server 3.3)', () => {
   it('lists every tool with annotations, and none that writes in read-only mode', async () => {
     const { client } = await serverWith([{ routes: storeRoutes('Main', 's1') }]);
     const { tools } = await client.listTools();
-    const writes = ['cancel_invoice', 'create_invoice', 'create_refund', 'reissue_refund_link', 'cancel_refund'];
-    expect(tools.map((t) => t.name).sort()).toEqual(['cancel_invoice', 'cancel_refund', 'create_invoice', 'create_refund', 'export_invoices', 'export_transactions', 'get_checkout_funnel', 'get_checkout_trail', 'get_doc', 'get_invoice', 'get_refund', 'get_store', 'get_subscription', 'list_invoices', 'list_refunds', 'list_stores', 'list_subscriptions', 'list_unmatched_transfers', 'reissue_refund_link', 'search_docs', 'summarize_payments']);
+    const writes = ['cancel_invoice', 'create_invoice', 'create_refund', 'reissue_refund_link', 'cancel_refund', 'test_webhook'];
+    expect(tools.map((t) => t.name).sort()).toEqual(['cancel_invoice', 'cancel_refund', 'create_invoice', 'create_refund', 'export_invoices', 'export_transactions', 'get_checkout_funnel', 'get_checkout_trail', 'get_doc', 'get_invoice', 'get_refund', 'get_store', 'get_subscription', 'get_webhook_event', 'list_invoices', 'list_refunds', 'list_stores', 'list_subscriptions', 'list_unmatched_transfers', 'reissue_refund_link', 'search_docs', 'summarize_payments', 'test_webhook']);
     expect(tools.find((t) => t.name === 'create_invoice')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools.find((t) => t.name === 'create_refund')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(tools.find((t) => t.name === 'cancel_invoice')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
@@ -99,9 +81,11 @@ describe('the MCP server (spec SPEC-mcp-server 3.3)', () => {
       export_invoices: 'export_transactions',
       search_docs: 'get_doc',
       get_doc: 'search_docs',
+      test_webhook: 'get_webhook_event',
+      get_webhook_event: 'test_webhook',
     };
     for (const [name, other] of Object.entries(sibling)) {
-      expect(described[name], name).toMatch(/^(Lists|Gets|Creates|Cancels|Sums|Searches|Makes|Exports) /);
+      expect(described[name], name).toMatch(/^(Lists|Gets|Creates|Cancels|Sums|Searches|Makes|Exports|Sends) /);
       expect(described[name], name).toContain(other);
     }
   });

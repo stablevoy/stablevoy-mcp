@@ -6,6 +6,7 @@ import type { StoreDirectory } from '../stores/StoreDirectory.js';
 import { CURRENCY_CODE_SHAPE } from './CurrencyCodeShape.js';
 import { ERRORS, lines, NEEDS_FULL_KEY, REFERENCE_RULE } from './DescriptionParts.js';
 import { idempotencyKeyOf } from './IdempotencyKey.js';
+import { noStoreHas } from './NoStoreHas.js';
 import { refundView } from './RefundView.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
@@ -23,6 +24,7 @@ export class CreateRefundTool implements Tool {
     `Creates a refund of a paid invoice and returns refundUrl, the page where the buyer gives the wallet for the refund. ${NEEDS_FULL_KEY}`,
     'Use it only when the merchant asks for the refund. Send refundUrl to the buyer of the invoice and to nobody else: whoever opens it names the wallet. It is shown only in this answer.',
     'Moves no money: the merchant sends the refund from the dashboard after the buyer gave the address. Check it later with get_refund or list_refunds.',
+    'The answer has refundUrl and the refund: id, status, network, token, amount and paidFrom, with the other fields of get_refund.',
     'Amount: leave out amount and currency to refund everything left, or give both, in USD or in the currency the invoice was priced in.',
     `Reference: the same invoice, amount and reference return the first refund instead of a second one, without the link; make a new link then with reissue_refund_link. Without a reference every call creates a new refund. ${REFERENCE_RULE}`,
     'Not possible here: a store connected to the WooCommerce or Easy Digital Downloads plugin (refunds_unavailable_with_plugin, refund on the order screen of the shop), and an invoice paid on several networks or in several tokens (refund it in the dashboard).',
@@ -58,7 +60,7 @@ export class CreateRefundTool implements Tool {
         const options = args.reference === undefined ? {} : { idempotencyKey: idempotencyKeyOf((await client.identity()).id, amountKey, args.reference) };
         return client.api.refunds.create(args.invoiceId, input, options);
       });
-      if (found === null) return { content: [{ type: 'text', text: `not_found: no connected store has invoice ${args.invoiceId}.` }], isError: true };
+      if (found === null) return noStoreHas('invoice', args.invoiceId);
       const { refund, refundUrl } = found.result;
       const view = refundView(refund);
       const summary =

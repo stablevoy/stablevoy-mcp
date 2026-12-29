@@ -14,7 +14,7 @@ export class ExportTransactionsTool implements Tool {
   readonly description = lines(
     `Exports the money movements of one store for a period of UTC days as CSV, for accounting. ${NEEDS_READ_KEY}`,
     'For totals without rows use summarize_payments, and for invoices rather than transfers use export_invoices.',
-    'The answer is the file as text: a header row, then one row per confirmed payment and per completed refund, with network, token, amounts, fees and transaction hashes.',
+    'The CSV comes back in this same call, not as a background job or a download link: a header row, then one row per confirmed payment and per completed refund, with network, token, amounts, fees and transaction hashes.',
     outsideText('every cell of the file'),
     EXPORT_LIMITS,
     ERRORS,

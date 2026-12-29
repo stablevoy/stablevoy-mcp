@@ -2,6 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
 import { ANY_STORE, ERRORS, lines, NEEDS_READ_KEY, outsideText } from './DescriptionParts.js';
+import { noStoreHas } from './NoStoreHas.js';
 import { refundIdArgument } from './RefundIdArgument.js';
 import { refundView } from './RefundView.js';
 import { storeArgument } from './StoreArgument.js';
@@ -15,13 +16,12 @@ export class GetRefundTool implements Tool {
   readonly title = 'Read a refund';
   readonly description = lines(
     `Gets one refund by its id, with its status, amount and addresses. ${NEEDS_READ_KEY}`,
-    'For all refunds of an invoice and what is left to refund use list_refunds. No tool sends money: the merchant does it in the Stablevoy dashboard.',
-    'Statuses while it is open: awaiting_address, the buyer has not given a wallet yet; awaiting_transfer, the merchant now sends the exact amount from a payout wallet; confirming, the transfer was seen and waits for confirmations. Then completed or cancelled.',
-    'network, token, amount: what to send, the amount as a decimal of the token.',
-    'refundAddress and addressSource: the wallet for the refund and who gave it. addressRefusal: an address refused by sanctions screening.',
-    'paidFrom: the wallets that paid the invoice. Tell the merchant when refundAddress is not one of them.',
-    'linkReplacement: when the buyer link was last replaced and by which key.',
-    'senders: the payout wallets the transfer must come from. sent: the last transaction sent from the dashboard. transfer: the one seen on chain, with its explorer link.',
+    'Use it to see how far a refund is. For all refunds of an invoice and what is left to refund use list_refunds. No tool sends the money: the merchant does it in the Stablevoy dashboard.',
+    'Returns the state at this moment and does not wait for the buyer or for confirmations; call it again later. One refund, no paging.',
+    'Status: awaiting_address (the buyer has not given a wallet yet), awaiting_transfer (the merchant now sends the exact amount), confirming (the transfer was seen on chain), then completed or cancelled.',
+    'What to send and where: network, token, amount as a decimal of the token, refundAddress with addressSource (who gave it), and senders, the payout wallets it must come from. addressRefusal is an address refused by sanctions screening.',
+    'Who paid: paidFrom, the wallets that paid the invoice. Tell the merchant when refundAddress is not one of them, or when linkReplacement shows that the buyer link was replaced.',
+    'The transfer: sent is the last transaction sent from the dashboard, transfer the one seen on chain, with its explorer link.',
     outsideText('reason'),
     ANY_STORE,
     ERRORS,
@@ -34,7 +34,7 @@ export class GetRefundTool implements Tool {
   async run(args: { refundId: string; store?: string }): Promise<CallToolResult> {
     try {
       const found = await inOwningStore(this.stores, args.store, (client) => client.api.refunds.get(args.refundId));
-      if (found === null) return { content: [{ type: 'text', text: `not_found: no connected store has refund ${args.refundId}.` }], isError: true };
+      if (found === null) return noStoreHas('refund', args.refundId);
       const store = (await found.client.identity()).name;
       return toolResult(`Refund ${found.result.id} of store "${store}" is ${found.result.status}.`, { store, ...refundView(found.result) });
     } catch (error) {

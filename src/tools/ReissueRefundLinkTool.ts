@@ -2,6 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { inOwningStore } from '../stores/OwningStore.js';
 import type { StoreDirectory } from '../stores/StoreDirectory.js';
 import { ANY_STORE, ERRORS, lines, NEEDS_FULL_KEY } from './DescriptionParts.js';
+import { noStoreHas } from './NoStoreHas.js';
 import { refundIdArgument } from './RefundIdArgument.js';
 import { storeArgument } from './StoreArgument.js';
 import type { Tool } from './Tool.js';
@@ -28,7 +29,7 @@ export class ReissueRefundLinkTool implements Tool {
   async run(args: { refundId: string; store?: string }): Promise<CallToolResult> {
     try {
       const found = await inOwningStore(this.stores, args.store, (client) => client.api.refunds.newLink(args.refundId));
-      if (found === null) return { content: [{ type: 'text', text: `not_found: no connected store has refund ${args.refundId}.` }], isError: true };
+      if (found === null) return noStoreHas('refund', args.refundId);
       return toolResult(`New buyer link for refund ${args.refundId}, the previous one no longer works: ${found.result}`, { store: (await found.client.identity()).name, refundId: args.refundId, refundUrl: found.result });
     } catch (error) {
       return toolError(error, args.store ?? null);
