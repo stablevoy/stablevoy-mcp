@@ -51,12 +51,12 @@
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.17.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.77.0",
+    "typescript-eslint": "8.79.0",
     "vitest": "5.1.2"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
-    "stablevoy": "^2.4.0",
+    "stablevoy": "^2.4.1",
     "zod": "4.6.7"
   }
 }

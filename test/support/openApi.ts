@@ -4,7 +4,7 @@ const document: unknown = JSON.parse(readFileSync(new URL('../fixtures/openapi.j
 
 /** A response example of the API's own OpenAPI document (test/fixtures/openapi.json, refreshed by scripts/refresh-openapi.js). */
 export function example(method: string, path: string, status: number): Record<string, unknown> {
-  let node: unknown = document;
+  let node = document;
   for (const key of ['paths', path, method.toLowerCase(), 'responses', String(status), 'content', 'application/json', 'example']) {
     if (typeof node !== 'object' || node === null || !(key in node)) throw new Error(`No example for ${method} ${path} ${status} (missing ${key})`);
     node = (node as Record<string, unknown>)[key];
