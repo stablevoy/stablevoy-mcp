@@ -18,8 +18,8 @@ export class GetWebhookEventTool implements Tool {
     `Gets one webhook event by its id, with every attempt to deliver it to the shop. ${NEEDS_READ_KEY}`,
     'Use it to see whether an event arrived and why not. To check the connection without an event use test_webhook. No tool lists the events: the list, Redeliver and Resume are in the Stablevoy dashboard.',
     'Returns the state at this moment and does not wait for the next attempt.',
-    'deliveryStatus: delivered; pending, with attempts above 0 when the shop refused it and it is sent again at nextAttemptAt; failed when it is not sent again by itself.',
-    'The answer also has store, eventId, type, attempts, lastError, createdAt and deliveries, each with attempt, statusCode (null when no answer was received), error, durationMs and attemptedAt. What the shop wrote in its answer is not kept.',
+    'deliveryStatus: delivered, pending or failed. Pending with attempts above 0 means the shop refused it, and it is sent again at nextAttemptAt. Failed means it is not sent again by itself.',
+    'deliveries: one entry per attempt, with statusCode (null when no answer was received), error, durationMs and attemptedAt. What the shop wrote in its answer is not kept.',
     ANY_STORE,
     ERRORS,
   );

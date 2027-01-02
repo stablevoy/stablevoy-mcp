@@ -22,7 +22,7 @@ export class CancelInvoiceTool implements Tool {
     `Cancels an unpaid invoice so the buyer can no longer pay it, for example when the order was called off. ${NEEDS_FULL_KEY}`,
     'Use get_invoice first if you are not sure of its status.',
     'The answer is the store name and the invoice, now cancelled. Cancelling twice returns it unchanged. Money that still arrives later is marked paid_late.',
-    'Works only while no payment has been seen; after that it gives invoice_not_cancellable and the invoice stays as it is. An invoice made by a shop plugin gives assistant_key_not_allowed with a key of the login: cancel the order in the shop.',
+    'Refused, with the invoice left as it is: invoice_not_cancellable once a payment has been seen; assistant_key_not_allowed for an invoice of a shop plugin with a key of the login, so cancel the order in the shop.',
     ANY_STORE,
     ERRORS,
   );

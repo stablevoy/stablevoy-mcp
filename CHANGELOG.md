@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.1
+
+- test_webhook and get_webhook_event say what an answer of 429 or 503 usually means: a rate limit, maintenance or an overloaded server.
+- export_transactions says which days createdFrom and createdTo count: the day a payment was confirmed or a refund completed.
+- Shorter descriptions of get_invoice, cancel_invoice, get_webhook_event, get_refund, get_subscription and get_checkout_trail.
+- Comes with the stablevoy SDK 2.4.1. Not taken: typescript 7 (typescript-eslint does not support it yet).
+
 ## 0.16.0
 
 See whether payment notifications reach the shop.

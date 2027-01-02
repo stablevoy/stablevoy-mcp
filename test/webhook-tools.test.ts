@@ -128,6 +128,8 @@ describe('get_webhook_event (spec SPEC-missed-webhooks 11.3)', () => {
     [401, 'signing secret'],
     [404, 'webhook URL is wrong'],
     [301, 'redirects are not followed'],
+    [429, 'Usually a rate limit in front of the shop: leave the webhook URL out of that limit, in the CDN, at the hosting or in the security plugin.'],
+    [503, 'Usually the shop is in maintenance mode, overloaded or limits requests: test again after the maintenance, or ask the hosting what answered 503.'],
     [500, 'error log of the shop'],
   ])('says what an answer of %s usually means', async (statusCode, meaning) => {
     expect(await read(refused(statusCode, 'Refused'))).toContain(meaning);

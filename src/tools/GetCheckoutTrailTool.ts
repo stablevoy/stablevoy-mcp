@@ -17,10 +17,11 @@ export class GetCheckoutTrailTool implements Tool {
   readonly description = lines(
     `Gets the steps one invoice went through, oldest first, each with the time it was first reached. ${NEEDS_READ_KEY}`,
     'Use it to see where a buyer stopped and why. Use get_checkout_funnel for the counts of a period and get_invoice for the payments.',
-    'Steps in order: created; then what the payment page reported: opened (page or widget), option_changed, details_copied, wallet_started, wallet_rejected, wallet_failed, tx_sent, tx_failed (the transaction failed on the network); then detected (the first payment seen) and the outcome: paid, expired or cancelled.',
+    'Steps in order: created, the page steps, detected (the first payment seen), then paid, expired or cancelled.',
+    'Page steps, as the payment page reported them: opened (page or widget), option_changed, details_copied, wallet_started, wallet_rejected, wallet_failed, tx_sent, tx_failed (the transaction failed on the network). A buyer who pays from another device skips them.',
     `reason, on wallet_failed: ${Object.values(WalletFailureReason).join(', ')}.`,
     `network and connection, on wallet_failed and tx_failed: the network the buyer was paying on and how the wallet was connected (${Object.values(WalletConnection).join(', ')}).`,
-    'These three are null on other steps and when the page did not report them. A buyer who pays from another device skips page steps.',
+    'reason, network and connection are null on other steps and when the page did not report them.',
     ANY_STORE,
     ERRORS,
   );

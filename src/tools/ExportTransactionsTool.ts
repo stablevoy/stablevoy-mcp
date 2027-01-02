@@ -15,6 +15,7 @@ export class ExportTransactionsTool implements Tool {
     `Exports the money movements of one store for a period of UTC days as CSV, for accounting. ${NEEDS_READ_KEY}`,
     'For totals without rows use summarize_payments, and for invoices rather than transfers use export_invoices.',
     'The CSV comes back in this same call, not as a background job or a download link: a header row, then one row per confirmed payment and per completed refund, with network, token, amounts, fees and transaction hashes.',
+    'createdFrom and createdTo go by the day a payment was confirmed or a refund completed, not by the day the invoice was created. For one day pass the same date in both.',
     outsideText('every cell of the file'),
     EXPORT_LIMITS,
     ERRORS,

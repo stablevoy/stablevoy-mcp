@@ -17,10 +17,10 @@ export class GetRefundTool implements Tool {
   readonly description = lines(
     `Gets one refund by its id, with its status, amount and addresses. ${NEEDS_READ_KEY}`,
     'Use it to see how far a refund is. For all refunds of an invoice and what is left to refund use list_refunds. No tool sends the money: the merchant does it in the Stablevoy dashboard.',
-    'Returns the state at this moment and does not wait for the buyer or for confirmations; call it again later. One refund, no paging.',
+    'Returns the state at this moment and does not wait for the buyer or for confirmations; call it again later.',
     'Status: awaiting_address (the buyer has not given a wallet yet), awaiting_transfer (the merchant now sends the exact amount), confirming (the transfer was seen on chain), then completed or cancelled.',
-    'What to send and where: network, token, amount as a decimal of the token, refundAddress with addressSource (who gave it), and senders, the payout wallets it must come from. addressRefusal is an address refused by sanctions screening.',
-    'Who paid: paidFrom, the wallets that paid the invoice. Tell the merchant when refundAddress is not one of them, or when linkReplacement shows that the buyer link was replaced.',
+    'What to send: network, token and amount as a decimal of the token, to refundAddress, from one of senders, the payout wallets.',
+    'The address: addressSource says who gave it, and addressRefusal is one refused by sanctions screening. Tell the merchant when refundAddress is not in paidFrom, the wallets that paid the invoice, or when linkReplacement shows that the buyer link was replaced.',
     'The transfer: sent is the last transaction sent from the dashboard, transfer the one seen on chain, with its explorer link.',
     outsideText('reason'),
     ANY_STORE,

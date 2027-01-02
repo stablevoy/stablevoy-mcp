@@ -17,7 +17,7 @@ export class GetInvoiceTool implements Tool {
   readonly description = lines(
     `Gets one invoice by its id, with every payment received. ${NEEDS_READ_KEY}`,
     'To find invoices by status, reference or date, use list_invoices.',
-    'The answer has status, amountUsd, price, reference, checkoutUrl, source, networks, holdReason, shortfallUsd, createdAt, expiresAt, paidAt and payments, all at once with no paging.',
+    'The answer comes at once, with no paging: status, amountUsd, reference, networks, holdReason, createdAt, expiresAt, paidAt and the fields below.',
     'price: currency, amount and the rate that gave amountUsd; null for a dollar invoice.',
     'checkoutUrl: the link to send the buyer while the invoice is awaiting_payment, null in every other status.',
     'source: how it was made; for a subscription period also subscriptionId, periodIndex and periodAttempt.',
